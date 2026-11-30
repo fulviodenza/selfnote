@@ -364,7 +364,16 @@ function AppInner() {
     () =>
       onSessionExpired(() => {
         if (phaseRef.current !== "app") return;
+        // Several requests can fail together; only the first one reports.
+        phaseRef.current = "auth";
+        // The same reset as wiping local data, so the next sign-in (maybe as
+        // someone else) does not land on a stale Tasks or Graph screen.
+        setShowSettings(false);
         clearTabs();
+        setWorkspaceId(null);
+        setShowTasks(false);
+        setShowGraph(false);
+        setSystemView(null);
         toast("Your session expired. Sign in again.");
         setPhase("auth");
       }),
@@ -378,6 +387,14 @@ function AppInner() {
       return d ? new Map(cur).set(id, { ...d, title }) : cur;
     });
   }, []);
+
+  /*
+   * A boolean, not the Document: the handler re-registers (and so jumps to the
+   * front of the LIFO queue, ahead of the editor's and a sheet's) whenever a
+   * dependency changes, and the Document object is replaced on every rename
+   * and list refresh while the editor is open.
+   */
+  const hasOpenDoc = !!openDoc;
 
   // Android back: close the topmost thing, one level at a time. The editor
   // registers its own handler for its overlays (RN runs handlers LIFO, so the
@@ -394,7 +411,7 @@ function AppInner() {
         dismissTabs();
         return true;
       }
-      if (openDoc) {
+      if (hasOpenDoc) {
         setActiveId(null);
         return true;
       }
@@ -411,7 +428,7 @@ function AppInner() {
         return true;
       }
       return false;
-    }, [showSettings, showTabs, dismissTabs, openDoc, showGraph, showTasks, systemView]),
+    }, [showSettings, showTabs, dismissTabs, hasOpenDoc, showGraph, showTasks, systemView]),
   );
 
   // Hold at the boot spinner until the icon font is ready — but never brick
@@ -800,7 +817,15 @@ function DocListScreen({
    */
   const workspaceRef = useRef<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  /*
+   * Only the latest refresh may apply its result. createDoc opens the new page
+   * and then refreshes; an older refresh (say, the one started on coming back
+   * to the list) landing after it would report a list without the new page,
+   * and syncDocs would close the page that just opened.
+   */
+  const refreshSeq = useRef(0);
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeq.current;
     setError(null);
     try {
       const ws = workspaceRef.current ?? (await ensureWorkspace());
@@ -810,6 +835,7 @@ function DocListScreen({
       // The server's default shelf ("active") already excludes archived and
       // trashed pages, so the tree is exactly what it returns.
       const list = await api.listDocuments(ws);
+      if (seq !== refreshSeq.current) return;
       setDocs(list);
       onDocs(list);
       // Labels are decoration — fetch them best-effort alongside the tree.
@@ -1630,6 +1656,31 @@ function ConnectedEditor({
    * ends it.
    */
   const autoName = useRef<string | null>(null);
+  /*
+   * One title update at a time, the newest waiting: responses could otherwise
+   * land out of order, leave a half-typed prefix as the title, and stop the
+   * auto-naming because the title no longer matches what it last set.
+   */
+  const titleInFlight = useRef(false);
+  const titlePending = useRef<string | null>(null);
+  const sendTitle = useCallback(
+    (text: string) => {
+      titleInFlight.current = true;
+      api
+        .updateDocument(doc.id, { title: text })
+        .then(() => {
+          if (titlePending.current === null) onRenamed(doc.id, text);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          titleInFlight.current = false;
+          const next = titlePending.current;
+          titlePending.current = null;
+          if (next !== null) sendTitle(next);
+        });
+    },
+    [doc.id, onRenamed],
+  );
   const docTitle = useRef(doc.title);
   docTitle.current = doc.title;
   const autoTitle = useCallback(
@@ -1638,12 +1689,10 @@ function ConnectedEditor({
       if (!canWrite || text === current) return;
       if (current !== "Untitled" && current !== autoName.current) return;
       autoName.current = text;
-      api
-        .updateDocument(doc.id, { title: text })
-        .then(() => onRenamed(doc.id, text))
-        .catch(() => undefined);
+      if (titleInFlight.current) titlePending.current = text;
+      else sendTitle(text);
     },
-    [canWrite, doc.id, onRenamed],
+    [canWrite, sendTitle],
   );
 
   // Load this page's task metadata (404 = not a task).

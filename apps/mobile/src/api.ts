@@ -455,7 +455,23 @@ async function req<T>(path: string, options: RequestInit = {}): Promise<T> {
   return withRefresh(() => raw<T>(path, options));
 }
 
-async function tryRefresh(): Promise<boolean> {
+/*
+ * Single flight. The server rotates refresh tokens, so two requests that 401
+ * together and both refresh with the same token would see the second refresh
+ * fail, clear the session the first one just saved, and sign the user out of
+ * a session that was fine. Everyone waits on the one refresh instead.
+ */
+let refreshInFlight: Promise<boolean> | null = null;
+function tryRefresh(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = refreshOnce().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+async function refreshOnce(): Promise<boolean> {
   if (!refreshToken) return false;
   try {
     const auth = await raw<AuthResponse>(
