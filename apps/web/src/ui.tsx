@@ -50,23 +50,26 @@ export function ToastHost() {
     const t = setTimeout(() => setItem(null), item.action ? 6000 : 4000);
     return () => clearTimeout(t);
   }, [item]);
-  if (!item) return null;
+  // The live region is always in the DOM: screen readers announce changes to
+  // an existing region, and often ignore one that appears with its message.
   return (
     <div className="toast-host" role="status" aria-live="polite">
-      <span className="toast" key={item.id}>
-        {item.message}
-        {item.action && (
-          <button
-            className="toast-action"
-            onClick={() => {
-              setItem(null);
-              item.action!.run();
-            }}
-          >
-            {item.action.label}
-          </button>
-        )}
-      </span>
+      {item && (
+        <span className="toast" key={item.id}>
+          {item.message}
+          {item.action && (
+            <button
+              className="toast-action"
+              onClick={() => {
+                setItem(null);
+                item.action!.run();
+              }}
+            >
+              {item.action.label}
+            </button>
+          )}
+        </span>
+      )}
     </div>
   );
 }

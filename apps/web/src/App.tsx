@@ -79,14 +79,22 @@ const randomUser = (): EditorUser => ({
   color: pick(COLORS),
 });
 
+const THEME_CHOICE_KEY = "selfnote_theme_choice";
+
 function useTheme() {
   // Until the user picks one, follow the system setting (and keep following it
   // if it changes). The first explicit toggle is remembered per device.
   const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
+  /*
+   * The explicit choice lives under its own key. The old "selfnote_theme" was
+   * written on every launch, so a stored "light" says nothing; a stored "dark"
+   * can only have come from the toggle, so that one is honoured.
+   */
   const [chosen, setChosen] = useState<"light" | "dark" | null>(() => {
     try {
-      const v = localStorage.getItem("selfnote_theme");
-      return v === "light" || v === "dark" ? v : null;
+      const v = localStorage.getItem(THEME_CHOICE_KEY);
+      if (v === "light" || v === "dark") return v;
+      return localStorage.getItem("selfnote_theme") === "dark" ? "dark" : null;
     } catch {
       return null;
     }
@@ -99,7 +107,7 @@ function useTheme() {
     const next = theme === "light" ? "dark" : "light";
     setChosen(next);
     try {
-      localStorage.setItem("selfnote_theme", next);
+      localStorage.setItem(THEME_CHOICE_KEY, next);
     } catch {
       /* storage unavailable: keep in-memory only */
     }
@@ -231,6 +239,11 @@ function AppRoot() {
     else setSidebarHidden((v) => !v);
   }, [narrow]);
   useEscape(() => setDrawerOpen(false), narrow && drawerOpen);
+  // Leaving the narrow layout closes the drawer, so it does not pop back open
+  // on its own the next time the window gets narrow.
+  useEffect(() => {
+    if (!narrow) setDrawerOpen(false);
+  }, [narrow]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === "Backslash") {
@@ -244,6 +257,11 @@ function AppRoot() {
 
   // A page the user just created gets the caret as soon as its editor is up.
   const [focusDocId, setFocusDocId] = useState<string | null>(null);
+  // Switching away before its editor was ready cancels the pending focus, so a
+  // later visit to that page does not steal the caret.
+  useEffect(() => {
+    setFocusDocId((f) => (f && f !== activeId ? null : f));
+  }, [activeId]);
 
   const openDoc = useCallback((id: string) => {
     setView("editor");
@@ -268,9 +286,17 @@ function AppRoot() {
     });
   }, []);
 
+  /*
+   * Only the latest reload may replace the list. createPage adds the new page
+   * locally and reloads without waiting, so two quick New page clicks could
+   * otherwise let an older reload (fetched before page 2 existed) land last
+   * and drop page 2 out from under its open editor.
+   */
+  const reloadSeq = useRef(0);
   const reload = useCallback(async (wsId: string) => {
+    const seq = ++reloadSeq.current;
     const list = await api.listDocuments(wsId);
-    setDocs(list);
+    if (seq === reloadSeq.current) setDocs(list);
     return list;
   }, []);
 
@@ -567,7 +593,11 @@ function AppRoot() {
         onTrash={trash}
         onMove={(id, patch) => void movePage(id, patch)}
         onLogout={logout}
-        onOpenImport={() => setShowImport(true)}
+        onOpenImport={() => {
+          // The import progress overlay sits under the drawer; get it out of the way.
+          setDrawerOpen(false);
+          setShowImport(true);
+        }}
         onOpenSearch={() => setShowSearch(true)}
       />
       {showImport && workspaceId && (
@@ -1229,6 +1259,10 @@ function Sidebar({
   const [showConnections, setShowConnections] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   useEscape(() => setShowSettings(false), showSettings);
+  // A hidden sidebar must not keep an invisible popover (and its Escape) open.
+  useEffect(() => {
+    if (className === "hidden" || className === "drawer") setShowSettings(false);
+  }, [className]);
 
   // User-resizable width: drag the right edge; persisted across reloads.
   const [width, setWidth] = useState<number>(() => {
@@ -2188,6 +2222,11 @@ function EditorPaneInner({
   const [showShares, setShowShares] = useState(false);
   const [ai, setAi] = useState<AiStatus | null>(null);
   const [showAssist, setShowAssist] = useState(false);
+  // Once opened, Assist stays mounted (hidden when closed) to keep its thread.
+  const [assistMounted, setAssistMounted] = useState(false);
+  useEffect(() => {
+    if (showAssist) setAssistMounted(true);
+  }, [showAssist]);
   // Composer prefill for "Ask AI about selection" from the formatting toolbar.
   const [assistPrefill, setAssistPrefill] = useState("");
   const [showHistory, setShowHistory] = useState(false);
@@ -2297,7 +2336,11 @@ function EditorPaneInner({
   const onFocusedRef = useRef(onFocused);
   onFocusedRef.current = onFocused;
   useEffect(() => {
-    if (!autoFocus || !editor || mode !== "rw") return;
+    if (!autoFocus || !editor) return;
+    if (mode !== "rw") {
+      onFocusedRef.current?.();
+      return;
+    }
     // Next frame: the editor view is mounted but may still be laying out.
     const raf = requestAnimationFrame(() => {
       try {
@@ -2610,8 +2653,9 @@ function EditorPaneInner({
           )}
           <BacklinksPanel docId={doc.id} refreshKey={backlinksRefresh} onOpen={onOpenPage} />
         </div>
-        {showAssist && ai && (
+        {(showAssist || assistMounted) && ai && (
           <AssistPanel
+            hidden={!showAssist}
             editor={editor}
             status={ai}
             docId={doc.id}

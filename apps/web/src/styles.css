@@ -3769,6 +3769,11 @@ button.toggle.danger:hover {
   }
 }
 
+/* A closed Assist panel stays mounted to keep its conversation. */
+.assist[hidden] {
+  display: none;
+}
+
 /* ======================= quieter sync status ======================= */
 .status.ok {
   /* Just the dot while synced: nothing to read. */

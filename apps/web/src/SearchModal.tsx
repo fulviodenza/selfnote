@@ -61,8 +61,9 @@ export function SearchModal({
   useEffect(() => {
     let alive = true;
     api
-      .recentDocuments(8)
-      .then((r) => alive && setRecents(r.filter((d) => d.workspace_id === workspaceId)))
+      // Recents span workspaces; ask for plenty and keep this one's first 8.
+      .recentDocuments(50)
+      .then((r) => alive && setRecents(r.filter((d) => d.workspace_id === workspaceId).slice(0, 8)))
       .catch(() => undefined);
     return () => {
       alive = false;

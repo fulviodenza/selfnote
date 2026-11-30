@@ -10,6 +10,7 @@ import { ReadOnlyPreview } from "@selfnote/editor";
 import { api, type Checkpoint, type CheckpointState } from "../../api";
 import { relativeTime } from "./relativeTime";
 import { Icon } from "../../Icon";
+import { useEscape } from "../../ui";
 
 export function HistoryPreview({
   docId,
@@ -34,6 +35,11 @@ export function HistoryPreview({
   const [loading, setLoading] = useState(true);
   const [confirm, setConfirm] = useState<"restore" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
+  // Escape cancels the prompt, not the History panel behind it, and does
+  // nothing mid-restore (the scrim refuses a click then too).
+  useEscape(() => {
+    if (!busy) setConfirm(null);
+  }, confirm !== null);
 
   useEffect(() => {
     let alive = true;
