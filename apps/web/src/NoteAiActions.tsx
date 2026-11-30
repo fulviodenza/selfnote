@@ -9,6 +9,7 @@
  * reports a provider; a `409` hides the entry point.
  */
 import { useEffect, useRef, useState } from "react";
+import { useEscape } from "./ui";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 // Math in assistant output: the model is a common source of it.
@@ -72,6 +73,7 @@ export function NoteAiActions({
 }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
+  useEscape(() => setOpen(false), open);
   // A non-empty selection at the moment the popover is shown flips the default
   // scope to "selection". Tracked so the menu can hint "Selected text".
   const [hasSelection, setHasSelection] = useState(false);
@@ -173,6 +175,7 @@ function AiActionResult({
   pending: Pending;
   onDismiss: () => void;
 }) {
+  useEscape(onDismiss);
   const [result, setResult] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

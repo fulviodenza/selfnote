@@ -2,11 +2,13 @@
  * SearchModal (web) — the Ctrl/Cmd+K palette. Debounced categorized search
  * over `GET /search`: Pages (title matches), Labels (open the label-filtered
  * sidebar view), and Text in page (body matches with a highlighted snippet).
- * Full keyboard navigation: ↑/↓ move, Enter opens, Esc closes.
+ * Full keyboard navigation: ↑/↓ move, Enter opens, Esc closes. With an empty
+ * query it lists recently viewed pages, so it doubles as a quick switcher.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, type Label, type SearchResults } from "./api";
+import { api, type Label, type RecentDocument, type SearchResults } from "./api";
 import { Icon } from "./Icon";
+import { useEscape } from "./ui";
 
 /** Fired on window when a search result asks the sidebar to filter by label. */
 export const FILTER_LABEL_EVENT = "selfnote:filter-label";
@@ -50,8 +52,22 @@ export function SearchModal({
   const [selected, setSelected] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const [recents, setRecents] = useState<RecentDocument[]>([]);
 
   useEffect(() => inputRef.current?.focus(), []);
+  useEscape(onClose);
+
+  // Recently viewed pages in this workspace, shown while the query is empty.
+  useEffect(() => {
+    let alive = true;
+    api
+      .recentDocuments(8)
+      .then((r) => alive && setRecents(r.filter((d) => d.workspace_id === workspaceId)))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [workspaceId]);
 
   // Debounced search; stale responses are dropped.
   useEffect(() => {
@@ -82,8 +98,12 @@ export function SearchModal({
     };
   }, [query, workspaceId]);
 
-  const items: Item[] = useMemo(
-    () => [
+  const showRecents = !query.trim();
+  const items: Item[] = useMemo(() => {
+    if (showRecents) {
+      return recents.map((r) => ({ kind: "page" as const, id: r.id, title: r.title }));
+    }
+    return [
       ...results.pages.map((p) => ({ kind: "page" as const, id: p.id, title: p.title })),
       ...results.labels.map((label) => ({ kind: "label" as const, label })),
       ...results.texts.map((t) => ({
@@ -92,9 +112,8 @@ export function SearchModal({
         title: t.title,
         snippet: t.snippet,
       })),
-    ],
-    [results],
-  );
+    ];
+  }, [results, recents, showRecents]);
 
   const activate = (item: Item) => {
     if (item.kind === "label") emitFilterLabel(item.label.id);
@@ -103,7 +122,6 @@ export function SearchModal({
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") return onClose();
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (items.length === 0) return;
@@ -155,7 +173,21 @@ export function SearchModal({
         </div>
         <div className="search-results" ref={listRef}>
           {!q ? (
-            <div className="search-hint">Type to search this workspace.</div>
+            recents.length > 0 ? (
+              <div className="search-section">
+                <div className="search-section-title">Recent</div>
+                {recents.map((r) =>
+                  row({ kind: "page", id: r.id, title: r.title }, (
+                    <>
+                      <span className="search-item-icon"><Icon name="clock" size={14} /></span>
+                      <span className="search-item-title">{r.title || "Untitled"}</span>
+                    </>
+                  )),
+                )}
+              </div>
+            ) : (
+              <div className="search-hint">Type to search this workspace.</div>
+            )
           ) : !hasAny && !busy ? (
             <div className="search-hint">No results for “{q}”.</div>
           ) : (
