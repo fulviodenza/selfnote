@@ -39,6 +39,7 @@ import {
   ensureWorkspace,
   isAuthed,
   loadSession,
+  onSessionExpired,
   type AiProposal,
   type Checkpoint,
   type Document,
@@ -73,6 +74,7 @@ import {
 } from "./src/ui";
 import { ThemeProvider, useTheme, type ThemeMode } from "./src/theme-context";
 import { useAndroidBack } from "./src/hooks/useAndroidBack";
+import { useKeyboardVisible } from "./src/hooks/useKeyboardVisible";
 import { MakeTaskButton, TaskControls } from "./src/screens/TaskControls";
 import { BulkLabelButton, LabelRow } from "./src/components/LabelRow";
 import { PresenceChips } from "./src/components/PresenceChips";
@@ -118,7 +120,7 @@ export function App() {
 }
 
 function AppInner() {
-  const { colors, type } = useTheme();
+  const { colors, type, isDark } = useTheme();
   const styles = useMemo(() => makeStyles(colors, type), [colors, type]);
   const toast = useToast();
   const [phase, setPhase] = useState<Phase>("booting");
@@ -198,13 +200,14 @@ function AppInner() {
    */
   const deferredActive = useRef<string | null | undefined>(undefined);
 
-  /** Show a page: it joins the tab strip if it isn't already open. */
+  /**
+   * Show a page: it joins the tab strip if it isn't already open. Tasks,
+   * Graph and Assets stay set underneath, so Back from the page returns to
+   * the screen it was opened from rather than always to Documents.
+   */
   const openPage = useCallback((doc: Document) => {
     setDocsById((cur) => (cur.get(doc.id) === doc ? cur : new Map(cur).set(doc.id, doc)));
     setTabIds((cur) => (cur.includes(doc.id) ? cur : [...cur, doc.id]));
-    setShowTasks(false);
-    setShowGraph(false);
-    setSystemView(null);
     setShowTabs(false);
     deferredActive.current = undefined;
     setActiveId(doc.id);
@@ -265,6 +268,12 @@ function AppInner() {
   // workspace's documents and open the matching one.
   const openDocById = useCallback(
     async (docId: string) => {
+      // The list is always mounted now, so the page is usually known already.
+      const known = docsById.get(docId);
+      if (known) {
+        openPage(known);
+        return;
+      }
       try {
         const ws = workspaceId ?? (await ensureWorkspace());
         const docs = await api.listDocuments(ws);
@@ -275,7 +284,7 @@ function AppInner() {
         toast("Couldn't open the note.");
       }
     },
-    [workspaceId, toast, openPage],
+    [workspaceId, toast, openPage, docsById],
   );
 
   /** The "+" in the tab switcher: a new root page, opened in its own tab. */
@@ -293,6 +302,8 @@ function AppInner() {
     [tabIds, docsById],
   );
   const openDoc = activeId ? docsById.get(activeId) ?? null : null;
+  const listShown =
+    !openDoc && !(showGraph && workspaceId) && !(showTasks && workspaceId) && !(systemView && workspaceId);
 
   /*
    * Keep `showTabs` honest. Tabs can empty from several directions: closing the
@@ -345,6 +356,29 @@ function AppInner() {
     })();
   }, [goPostConfig, applyTour]);
 
+  // An authed request 401d and the refresh failed: back to sign-in, rather
+  // than a list that says "Wrong email or password." and never recovers.
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  useEffect(
+    () =>
+      onSessionExpired(() => {
+        if (phaseRef.current !== "app") return;
+        clearTabs();
+        toast("Your session expired. Sign in again.");
+        setPhase("auth");
+      }),
+    [clearTabs, toast],
+  );
+
+  /** A page was renamed from the editor: keep its tab and topbar current. */
+  const onDocRenamed = useCallback((id: string, title: string) => {
+    setDocsById((cur) => {
+      const d = cur.get(id);
+      return d ? new Map(cur).set(id, { ...d, title }) : cur;
+    });
+  }, []);
+
   // Android back: close the topmost thing, one level at a time. The editor
   // registers its own handler for its overlays (RN runs handlers LIFO, so the
   // editor gets first refusal); returning false at the root lets the OS
@@ -385,7 +419,7 @@ function AppInner() {
   if (!fontsLoaded && !fontError) {
     return (
       <Screen>
-        <StatusBar style="auto" />
+        <StatusBar style={isDark ? "light" : "dark"} />
         <View style={styles.center}>
           <ActivityIndicator color={colors.accent} />
         </View>
@@ -395,7 +429,7 @@ function AppInner() {
 
   return (
     <Screen>
-      <StatusBar style="auto" />
+      <StatusBar style={isDark ? "light" : "dark"} />
       {phase === "booting" && (
         <View style={styles.center}>
           <ActivityIndicator color={colors.accent} />
@@ -408,6 +442,33 @@ function AppInner() {
           <AuthScreen onAuthed={() => setPhase("app")} onSettings={() => setShowSettings(true)} />
         )}
 
+        {/*
+          The list stays mounted under every other screen and is only hidden,
+          so coming back keeps its scroll position, search and label filter,
+          and does not reload with a spinner.
+        */}
+        {phase === "app" && (
+          <View style={[styles.flex, !listShown && styles.hidden]}>
+            <DocListScreen
+              visible={listShown}
+              onOpen={openPage}
+              onDocs={syncDocs}
+              onWorkspace={setWorkspaceId}
+              labelsShown={labelsShown}
+              onToggleLabels={toggleLabels}
+              onTasks={() => setShowTasks(true)}
+              onGraph={() => setShowGraph(true)}
+              onSystem={setSystemView}
+              onSettings={() => setShowSettings(true)}
+              onLogout={async () => {
+                await api.logout();
+                clearTabs();
+                setPhase("auth");
+              }}
+            />
+          </View>
+        )}
+
         {phase === "app" &&
           (openDoc ? (
             <EditorScreen
@@ -418,6 +479,7 @@ function AppInner() {
               onShowTabs={() => setShowTabs(true)}
               onBack={() => setActiveId(null)}
               onNavigateToDoc={openDocById}
+              onRenamed={onDocRenamed}
             />
           ) : showGraph && workspaceId ? (
             <GraphView
@@ -444,24 +506,7 @@ function AppInner() {
               workspaceId={workspaceId}
               onBack={() => setSystemView(null)}
             />
-          ) : (
-            <DocListScreen
-              onOpen={openPage}
-              onDocs={syncDocs}
-              onWorkspace={setWorkspaceId}
-              labelsShown={labelsShown}
-              onToggleLabels={toggleLabels}
-              onTasks={() => setShowTasks(true)}
-              onGraph={() => setShowGraph(true)}
-              onSystem={setSystemView}
-              onSettings={() => setShowSettings(true)}
-              onLogout={async () => {
-                await api.logout();
-                clearTabs();
-                setPhase("auth");
-              }}
-            />
-          ))}
+          ) : null)}
 
       {/*
         An overlay, not a sibling branch of the editor. Rendering it as a branch
@@ -686,6 +731,7 @@ function flattenTree(docs: Document[], collapsed: Set<string>): TreeRow[] {
 }
 
 function DocListScreen({
+  visible,
   onOpen,
   onDocs,
   onWorkspace,
@@ -697,6 +743,8 @@ function DocListScreen({
   onSettings,
   onLogout,
 }: {
+  /** False while another screen covers the list (it stays mounted, hidden). */
+  visible: boolean;
   onOpen: (doc: Document) => void;
   /** Report the loaded page list up, so the tab strip can track it. */
   onDocs: (docs: Document[]) => void;
@@ -746,10 +794,17 @@ function DocListScreen({
     });
   }, []);
 
+  /*
+   * The workspace id is read from a ref: as a dependency it changed on the
+   * first load, which re-created refresh and ran the whole load a second time.
+   */
+  const workspaceRef = useRef<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const refresh = useCallback(async () => {
     setError(null);
     try {
-      const ws = workspaceId ?? (await ensureWorkspace());
+      const ws = workspaceRef.current ?? (await ensureWorkspace());
+      workspaceRef.current = ws;
       setWorkspaceId(ws);
       onWorkspace(ws);
       // The server's default shelf ("active") already excludes archived and
@@ -780,19 +835,39 @@ function DocListScreen({
       setError(friendly(e));
       setDocs([]);
     }
-  }, [workspaceId, onWorkspace, onDocs]);
+  }, [onWorkspace, onDocs]);
 
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Back on the list after another screen: catch up quietly (renames, new
+  // pages), keeping what is on screen until the fresh list arrives.
+  const wasVisible = useRef(visible);
+  useEffect(() => {
+    if (visible && !wasVisible.current) void refresh();
+    wasVisible.current = visible;
+  }, [visible, refresh]);
+
+  const pullRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refresh();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const keyboardUp = useKeyboardVisible();
 
   const createDoc = async (parentId: string | null) => {
     if (!workspaceId || creating) return;
     setCreating(true);
     try {
       const doc = await api.createDocument(workspaceId, parentId, "Untitled");
-      await refresh();
+      // Open it straight away; the list catches up while it is hidden.
       onOpen(doc);
+      void refresh();
     } catch (e) {
       setError(friendly(e));
     } finally {
@@ -983,17 +1058,18 @@ function DocListScreen({
 
   // Search / label filter show a flat list; otherwise the collapsible tree.
   const q = query.trim().toLowerCase();
-  const rows: TreeRow[] = !docs
-    ? []
-    : filterLabel
-      ? docs
-          .filter((d) => (docLabelIds.get(d.id) ?? []).includes(filterLabel))
-          .map((doc) => ({ doc, depth: 0, hasChildren: false }))
-      : q
-        ? docs
-            .filter((d) => (d.title || "untitled").toLowerCase().includes(q))
-            .map((doc) => ({ doc, depth: 0, hasChildren: false }))
-        : flattenTree(docs, collapsed);
+  // A label filter and a typed query apply together (the filter used to
+  // silently win, so typing did nothing while a chip was on).
+  const rows: TreeRow[] = useMemo(() => {
+    if (!docs) return [];
+    if (!filterLabel && !q) return flattenTree(docs, collapsed);
+    return docs
+      .filter((d) => !filterLabel || (docLabelIds.get(d.id) ?? []).includes(filterLabel))
+      .filter((d) => !q || (d.title || "untitled").toLowerCase().includes(q))
+      .map((doc) => ({ doc, depth: 0, hasChildren: false }));
+  }, [docs, filterLabel, q, docLabelIds, collapsed]);
+  const hasServerHits =
+    !!q && !!serverHits && (serverHits.labels.length > 0 || serverHits.texts.length > 0);
 
   return (
     <View style={styles.flex}>
@@ -1058,7 +1134,7 @@ function DocListScreen({
         <View style={styles.center}>
           <ActivityIndicator color={colors.accent} />
         </View>
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && !hasServerHits ? (
         <View style={styles.center}>
           <Text style={[type.docTitle, { color: colors.inkSoft, marginBottom: spacing.lg }]}>
             {q ? "No pages match." : "Nothing here yet."}
@@ -1071,12 +1147,12 @@ function DocListScreen({
         <FlatList
           data={rows}
           keyExtractor={(r) => r.doc.id}
-          onRefresh={refresh}
-          refreshing={false}
+          onRefresh={pullRefresh}
+          refreshing={refreshing}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.listPad}
           ListFooterComponent={
-            q && serverHits && (serverHits.labels.length > 0 || serverHits.texts.length > 0) ? (
+            hasServerHits && serverHits ? (
               <View>
                 {serverHits.labels.length > 0 ? (
                   <View>
@@ -1195,9 +1271,12 @@ function DocListScreen({
         />
       )}
 
-      <View style={styles.fab}>
-        <Button label="New page" icon="plus" onPress={() => createDoc(null)} loading={creating} />
-      </View>
+      {/* Hidden while typing: above the keyboard it covered the search results. */}
+      {keyboardUp ? null : (
+        <View style={styles.fab}>
+          <Button label="New page" icon="plus" onPress={() => createDoc(null)} loading={creating} />
+        </View>
+      )}
 
       {actionsDoc ? (
         <Sheet title={actionsDoc.title || "Untitled"} onClose={() => setActionsDoc(null)}>
@@ -1323,7 +1402,15 @@ function RenameSheet({
   const [title, setTitle] = useState(doc.title || "");
   return (
     <Sheet title="Rename page" onClose={onClose}>
-      <Input value={title} onChangeText={setTitle} placeholder="Page title" autoFocus label="Title" />
+      <Input
+        value={title}
+        onChangeText={setTitle}
+        placeholder="Page title"
+        autoFocus
+        label="Title"
+        returnKeyType="done"
+        onSubmitEditing={() => onSave(doc, title)}
+      />
       <Button label="Save" onPress={() => onSave(doc, title)} />
     </Sheet>
   );
@@ -1338,6 +1425,7 @@ function EditorScreen({
   onShowTabs,
   onBack,
   onNavigateToDoc,
+  onRenamed,
 }: {
   doc: Document;
   /** Label chips in view above the editor; see the list header's toggle. */
@@ -1347,6 +1435,8 @@ function EditorScreen({
   onShowTabs: () => void;
   onBack: () => void;
   onNavigateToDoc: (id: string) => void;
+  /** The page was renamed here (topbar tap, or named from its first heading). */
+  onRenamed: (id: string, title: string) => void;
 }) {
   const { colors, type } = useTheme();
   const styles = useMemo(() => makeStyles(colors, type), [colors, type]);
@@ -1420,6 +1510,7 @@ function EditorScreen({
       onShowTabs={onShowTabs}
       onBack={onBack}
       onNavigateToDoc={onNavigateToDoc}
+      onRenamed={onRenamed}
     />
   );
 }
@@ -1433,6 +1524,7 @@ function ConnectedEditor({
   onShowTabs,
   onBack,
   onNavigateToDoc,
+  onRenamed,
 }: {
   doc: Document;
   token: string;
@@ -1442,6 +1534,7 @@ function ConnectedEditor({
   onShowTabs: () => void;
   onBack: () => void;
   onNavigateToDoc: (id: string) => void;
+  onRenamed: (id: string, title: string) => void;
 }) {
   const connection = useMemo(
     () =>
@@ -1516,6 +1609,42 @@ function ConnectedEditor({
   const [linksVersion, setLinksVersion] = useState(0);
   const editorRef = useRef<EditorHandle>(null);
   const toast = useToast();
+
+  // Rename from the topbar title.
+  const [showRename, setShowRename] = useState(false);
+  const renameTo = async (title: string) => {
+    const next = title.trim() || "Untitled";
+    if (next === doc.title) return;
+    try {
+      await api.updateDocument(doc.id, { title: next });
+      onRenamed(doc.id, next);
+    } catch (e) {
+      toast(friendly(e));
+    }
+  };
+
+  /*
+   * Name an "Untitled" page from its first heading, as the web editor does.
+   * It keeps following the heading while the title is still the one it set,
+   * so a pause mid-word does not freeze a half-typed title; a manual rename
+   * ends it.
+   */
+  const autoName = useRef<string | null>(null);
+  const docTitle = useRef(doc.title);
+  docTitle.current = doc.title;
+  const autoTitle = useCallback(
+    (text: string) => {
+      const current = docTitle.current;
+      if (!canWrite || text === current) return;
+      if (current !== "Untitled" && current !== autoName.current) return;
+      autoName.current = text;
+      api
+        .updateDocument(doc.id, { title: text })
+        .then(() => onRenamed(doc.id, text))
+        .catch(() => undefined);
+    },
+    [canWrite, doc.id, onRenamed],
+  );
 
   // Load this page's task metadata (404 = not a task).
   useEffect(() => {
@@ -1651,6 +1780,7 @@ function ConnectedEditor({
     <View style={[styles.flex, { backgroundColor: colors.surface }]}>
       <EditorTopbar
         title={doc.title}
+        onTitlePress={canWrite ? () => setShowRename(true) : undefined}
         presence={<PresenceChips connection={connection} />}
         tabCount={tabCount}
         onShowTabs={onShowTabs}
@@ -1660,7 +1790,7 @@ function ConnectedEditor({
       />
       {offline ? (
         <Pressable style={styles.offlineBanner} onPress={() => connection.goOnline()}>
-          <Text style={styles.offlineText}>Working offline — edits are saved on this device.</Text>
+          <Text style={styles.offlineText}>Working offline. Edits are saved on this device.</Text>
           <Text style={styles.offlineAction}>Reconnect</Text>
         </Pressable>
       ) : null}
@@ -1721,6 +1851,7 @@ function ConnectedEditor({
         aiFeatures={ai?.features ?? []}
         onNavigateToDoc={onNavigateToDoc}
         onLinksChanged={() => setLinksVersion((v) => v + 1)}
+        onFirstHeading={autoTitle}
         onError={(m) => toast(m)}
         onCopyMarkdown={(md) => {
           Clipboard.setStringAsync(md)
@@ -1760,6 +1891,16 @@ function ConnectedEditor({
           onInsert={(text) => void insertViaProposal(text)}
           onReply={refreshProposals}
           onClose={() => setShowAssist(false)}
+        />
+      ) : null}
+      {showRename ? (
+        <RenameSheet
+          doc={doc}
+          onClose={() => setShowRename(false)}
+          onSave={(_d, title) => {
+            setShowRename(false);
+            void renameTo(title);
+          }}
         />
       ) : null}
       {showPageMenu ? (
@@ -1926,6 +2067,7 @@ function ConnectedEditor({
  */
 function EditorTopbar({
   title,
+  onTitlePress,
   presence,
   tabCount,
   onShowTabs,
@@ -1934,6 +2076,8 @@ function EditorTopbar({
   onMenu,
 }: {
   title: string;
+  /** Tap the title to rename the page. Omitted where the page is read-only. */
+  onTitlePress?: () => void;
   /** Other editors in the room; absent when alone. See PresenceChips. */
   presence?: ReactNode;
   /** Open pages. Omitted by the history-preview topbar, which has no tabs. */
@@ -1948,10 +2092,24 @@ function EditorTopbar({
   const styles = useMemo(() => makeStyles(colors, type), [colors, type]);
   return (
     <View style={styles.topbar}>
-      <IconButton icon="chevron-left" label="Back to documents" onPress={onBack} />
-      <Text style={[type.docTitle, styles.flex]} numberOfLines={1}>
-        {title || "Untitled"}
-      </Text>
+      <IconButton icon="chevron-left" label="Back" onPress={onBack} />
+      {onTitlePress ? (
+        <Pressable
+          style={styles.flex}
+          onPress={onTitlePress}
+          accessibilityRole="button"
+          accessibilityLabel={`Rename ${title || "Untitled"}`}
+          hitSlop={{ top: 10, bottom: 10 }}
+        >
+          <Text style={type.docTitle} numberOfLines={1}>
+            {title || "Untitled"}
+          </Text>
+        </Pressable>
+      ) : (
+        <Text style={[type.docTitle, styles.flex]} numberOfLines={1}>
+          {title || "Untitled"}
+        </Text>
+      )}
       {presence}
       {status ? <StatusDot state={status} /> : null}
       {onShowTabs && tabCount ? <TabCountButton count={tabCount} onPress={onShowTabs} /> : null}
@@ -2084,6 +2242,7 @@ function friendly(e: unknown): string {
 const makeStyles = (colors: Palette, type: TypeRoles) =>
   StyleSheet.create({
   flex: { flex: 1 },
+  hidden: { display: "none" },
   center: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: spacing.xxl },
   authBody: { padding: spacing.xxl, gap: spacing.md, flexGrow: 1, justifyContent: "center" },
   pad: { paddingHorizontal: spacing.gutter, paddingTop: spacing.md },

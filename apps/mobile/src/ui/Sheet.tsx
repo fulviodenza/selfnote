@@ -1,8 +1,12 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import {
   Animated,
+  BackHandler,
   Dimensions,
+  KeyboardAvoidingView,
+  Modal,
   PanResponder,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,18 +23,26 @@ import { IconButton } from "./IconButton";
  * grabber/header (or tapping the scrim / X) slides it out, and a downward
  * fling anywhere on the handle dismisses. Content scrolls when taller than
  * the height cap.
+ *
+ * Android back closes the sheet (not the screen behind it), and the panel
+ * rides above the keyboard on iOS. Pass `modal` when the sheet is rendered
+ * inside a small container (a row, a toolbar): it then lifts into a
+ * transparent Modal so its scrim covers the whole screen.
  */
 export function Sheet({
   title,
   onClose,
   children,
   scroll = true,
+  modal = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   /** Wrap children in a ScrollView (default). Pass false for self-scrolling content. */
   scroll?: boolean;
+  /** Render in a transparent Modal, for sheets mounted inside a small container. */
+  modal?: boolean;
 }) {
   const { colors, type } = useTheme();
   const screenH = Dimensions.get("window").height;
@@ -45,6 +57,18 @@ export function Sheet({
       useNativeDriver: true,
     }).start(() => onCloseRef.current());
   }).current;
+
+  // Back closes the sheet first. Handlers run last-registered first, so this
+  // beats the screen-level handler behind it. A Modal gets back through
+  // onRequestClose instead, so it does not register here.
+  useEffect(() => {
+    if (modal) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      close();
+      return true;
+    });
+    return () => sub.remove();
+  }, [modal, close]);
 
   useEffect(() => {
     Animated.spring(translateY, {
@@ -91,8 +115,11 @@ export function Sheet({
     <View style={styles.content}>{children}</View>
   );
 
-  return (
-    <View style={styles.overlay}>
+  const sheet = (
+    <KeyboardAvoidingView
+      style={styles.overlay}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
       <Pressable style={styles.scrim} onPress={close} accessibilityLabel="Close" />
       <Animated.View
         style={[
@@ -109,7 +136,14 @@ export function Sheet({
         </View>
         {body}
       </Animated.View>
-    </View>
+    </KeyboardAvoidingView>
+  );
+
+  if (!modal) return sheet;
+  return (
+    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={close}>
+      {sheet}
+    </Modal>
   );
 }
 

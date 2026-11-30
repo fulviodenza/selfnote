@@ -430,11 +430,24 @@ async function withRefresh<T>(send: () => Promise<T>): Promise<T> {
   try {
     return await send();
   } catch (e) {
-    if ((e as { status?: number }).status === 401 && (await tryRefresh())) {
-      return await send();
+    if ((e as { status?: number }).status === 401) {
+      if (await tryRefresh()) return await send();
+      // The refresh token is gone or refused: the session is over. Tell the
+      // app so it can go back to sign-in instead of showing a dead screen.
+      for (const l of sessionExpiredListeners) l();
     }
     throw e;
   }
+}
+
+const sessionExpiredListeners = new Set<() => void>();
+
+/** Called when an authed request 401s and the token refresh fails too. */
+export function onSessionExpired(listener: () => void): () => void {
+  sessionExpiredListeners.add(listener);
+  return () => {
+    sessionExpiredListeners.delete(listener);
+  };
 }
 
 /** Authed request with one automatic refresh-and-retry on 401. */

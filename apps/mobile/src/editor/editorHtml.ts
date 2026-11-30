@@ -1334,10 +1334,30 @@ export function editorHtml(theme: "light" | "dark"): string {
         return links;
       }
 
+      // Plain text of the first block when it is a heading, else "". The host
+      // uses it to name an "Untitled" page, as the web editor does.
+      function firstHeadingText() {
+        try {
+          const first = (bnEditor.document || [])[0];
+          if (!first || first.type !== "heading" || !Array.isArray(first.content)) return "";
+          const textOf = (items) =>
+            items
+              .map((c) => {
+                if (!c) return "";
+                if (typeof c.text === "string") return c.text;
+                return Array.isArray(c.content) ? textOf(c.content) : "";
+              })
+              .join("");
+          return textOf(first.content).trim();
+        } catch (e) {
+          return "";
+        }
+      }
+
       function scanAndReportLinks() {
         linkScanTimer = null;
         if (!ready || !bnEditor) return;
-        send({ type: "linksChanged", links: extractLinks() });
+        send({ type: "linksChanged", links: extractLinks(), firstHeading: firstHeadingText() });
       }
 
       function handleFromRN(raw) {

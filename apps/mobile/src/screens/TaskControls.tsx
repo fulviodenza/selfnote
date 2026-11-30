@@ -27,8 +27,17 @@ import {
   STATUS_ORDER,
   dueLabel,
 } from "../tasks";
-import { fonts, radius, spacing, sizing } from "../theme";
+import { fonts, hitSlop, radius, spacing, sizing } from "../theme";
 import type { Palette, TypeRoles } from "../theme";
+
+/*
+ * Vertical-only touch padding up to the 48px target. Horizontal padding would
+ * overlap the neighbouring chip or segment, which sit a few points apart.
+ */
+const vSlop = (visual: number) => {
+  const { top, bottom } = hitSlop(visual);
+  return { top, bottom };
+};
 import { useTheme } from "../theme-context";
 import { Button, Sheet } from "../ui";
 import { PriorityMark } from "./PriorityMark";
@@ -56,6 +65,7 @@ export function MakeTaskButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Make task"
+      hitSlop={vSlop(28)}
       disabled={busy}
       onPress={async () => {
         if (busy) return;
@@ -145,6 +155,7 @@ export function TaskControls({
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
               accessibilityLabel={STATUS_LABEL[s]}
+              hitSlop={vSlop(34)}
               onPress={() => cycleStatus(s)}
               style={[
                 styles.segmentItem,
@@ -172,6 +183,7 @@ export function TaskControls({
           accessibilityRole="button"
           accessibilityLabel={`Priority: ${PRIORITY_LABEL[task.priority]}`}
           onPress={() => setShowPriority(true)}
+          hitSlop={vSlop(36)}
           style={({ pressed }) => [
             styles.chip,
             { backgroundColor: pressed ? colors.surfaceSunken : colors.surface },
@@ -186,6 +198,7 @@ export function TaskControls({
           accessibilityRole="button"
           accessibilityLabel={task.due_at ? `Due ${dueLabel(task)}` : "Set due date"}
           onPress={() => setShowDue(true)}
+          hitSlop={vSlop(36)}
           style={({ pressed }) => [
             styles.chip,
             { backgroundColor: pressed ? colors.surfaceSunken : colors.surface },
@@ -202,6 +215,7 @@ export function TaskControls({
           accessibilityRole="button"
           accessibilityLabel="Task options"
           onPress={() => setShowOverflow(true)}
+          hitSlop={vSlop(36)}
           style={({ pressed }) => [
             styles.chip,
             { backgroundColor: pressed ? colors.surfaceSunken : colors.surface },
@@ -212,7 +226,7 @@ export function TaskControls({
       </View>
 
       {showPriority ? (
-        <Sheet title="Priority" onClose={() => setShowPriority(false)}>
+        <Sheet title="Priority" onClose={() => setShowPriority(false)} modal>
           {PRIORITY_ORDER.map((p: TaskPriority) => (
             <Pressable
               key={p}
@@ -250,7 +264,7 @@ export function TaskControls({
       ) : null}
 
       {showOverflow ? (
-        <Sheet title="Task" onClose={() => setShowOverflow(false)}>
+        <Sheet title="Task" onClose={() => setShowOverflow(false)} modal>
           <Button variant="destructive" label="Remove task" onPress={removeTask} />
         </Sheet>
       ) : null}

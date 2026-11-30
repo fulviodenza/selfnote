@@ -52,7 +52,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   dismiss();
                 }}
               >
-                <Text style={[type.button, { color: colors.accent }]}>{toast.actionLabel}</Text>
+                {/* Surface on ink, underlined: the accent on ink read at about 2.2:1. */}
+                <Text style={[type.button, { color: colors.surface }, styles.action]}>
+                  {toast.actionLabel}
+                </Text>
               </Pressable>
             ) : null}
           </View>
@@ -79,4 +82,5 @@ const styles = StyleSheet.create({
     ...shadow.floating,
   },
   text: { flexShrink: 1 },
+  action: { textDecorationLine: "underline" },
 });
