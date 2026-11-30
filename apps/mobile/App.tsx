@@ -596,7 +596,7 @@ function OnboardingScreen({ onConnected }: { onConnected: () => void }) {
         />
         <Button label="Connect" onPress={connect} loading={busy} style={{ marginTop: spacing.sm }} />
         <Text style={[type.meta, styles.serverNote]}>
-          Enter your self-hosted instance — we add /api and /ws automatically, and default to https.
+          Enter your self-hosted instance. We add /api and /ws automatically, and default to https.
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
