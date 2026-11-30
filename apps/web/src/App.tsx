@@ -55,8 +55,16 @@ import tokens from "@selfnote/core/tokens.json";
  * its contents into the document.
  */
 const PAGE_DRAG_TYPE = "application/x-selfnote-page";
-import { syncUrl, needsOnboarding, saveServer, deriveFromBase } from "./server";
+import {
+  syncUrl,
+  needsOnboarding,
+  saveServer,
+  deriveFromBase,
+  chosenServer,
+  forgetServer,
+} from "./server";
 import { closeDesktopWindow, isDesktop } from "./desktop";
+import { MOD, ToastHost, errorMessage, toast, useEscape, useMediaQuery } from "./ui";
 
 // Derived from the page origin in the browser; absolute when a server is configured.
 const SYNC_URL = syncUrl();
@@ -71,15 +79,40 @@ const randomUser = (): EditorUser => ({
   color: pick(COLORS),
 });
 
+const THEME_CHOICE_KEY = "selfnote_theme_choice";
+
 function useTheme() {
-  const [theme, setTheme] = useState<"light" | "dark">(
-    () => (localStorage.getItem("selfnote_theme") as "light" | "dark") || "light",
-  );
+  // Until the user picks one, follow the system setting (and keep following it
+  // if it changes). The first explicit toggle is remembered per device.
+  const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
+  /*
+   * The explicit choice lives under its own key. The old "selfnote_theme" was
+   * written on every launch, so a stored "light" says nothing; a stored "dark"
+   * can only have come from the toggle, so that one is honoured.
+   */
+  const [chosen, setChosen] = useState<"light" | "dark" | null>(() => {
+    try {
+      const v = localStorage.getItem(THEME_CHOICE_KEY);
+      if (v === "light" || v === "dark") return v;
+      return localStorage.getItem("selfnote_theme") === "dark" ? "dark" : null;
+    } catch {
+      return null;
+    }
+  });
+  const theme: "light" | "dark" = chosen ?? (systemDark ? "dark" : "light");
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem("selfnote_theme", theme);
   }, [theme]);
-  return { theme, toggle: () => setTheme((t) => (t === "light" ? "dark" : "light")) };
+  const toggle = () => {
+    const next = theme === "light" ? "dark" : "light";
+    setChosen(next);
+    try {
+      localStorage.setItem(THEME_CHOICE_KEY, next);
+    } catch {
+      /* storage unavailable: keep in-memory only */
+    }
+  };
+  return { theme, toggle };
 }
 
 export function App() {
@@ -178,10 +211,67 @@ function AppRoot() {
     localStorage.setItem("selfnote_labels_shown", labelsShown ? "1" : "0");
   }, [labelsShown]);
 
+  /*
+   * The sidebar is docked on a wide window (and can be hidden there, per
+   * device), and is a drawer over the content on a narrow one, closed until
+   * asked for. Opening a page or a view closes the drawer: on a phone-sized
+   * screen the point of picking something is to look at it.
+   */
+  const narrow = useMediaQuery("(max-width: 900px)");
+  const [sidebarHidden, setSidebarHidden] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("selfnote_sidebar_hidden") === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("selfnote_sidebar_hidden", sidebarHidden ? "1" : "0");
+    } catch {
+      /* storage unavailable: keep in-memory only */
+    }
+  }, [sidebarHidden]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const sidebarShown = narrow ? drawerOpen : !sidebarHidden;
+  const toggleSidebar = useCallback(() => {
+    if (narrow) setDrawerOpen((v) => !v);
+    else setSidebarHidden((v) => !v);
+  }, [narrow]);
+  useEscape(() => setDrawerOpen(false), narrow && drawerOpen);
+  // Leaving the narrow layout closes the drawer, so it does not pop back open
+  // on its own the next time the window gets narrow.
+  useEffect(() => {
+    if (!narrow) setDrawerOpen(false);
+  }, [narrow]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === "Backslash") {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleSidebar]);
+
+  // A page the user just created gets the caret as soon as its editor is up.
+  const [focusDocId, setFocusDocId] = useState<string | null>(null);
+  // Switching away before its editor was ready cancels the pending focus, so a
+  // later visit to that page does not steal the caret.
+  useEffect(() => {
+    setFocusDocId((f) => (f && f !== activeId ? null : f));
+  }, [activeId]);
+
   const openDoc = useCallback((id: string) => {
     setView("editor");
     setTabs((cur) => (cur.includes(id) ? cur : [...cur, id]));
     setActiveId(id);
+    setDrawerOpen(false);
+  }, []);
+  const openView = useCallback((v: MainView) => {
+    setView(v);
+    setDrawerOpen(false);
   }, []);
 
   const closeTab = useCallback((id: string) => {
@@ -196,9 +286,17 @@ function AppRoot() {
     });
   }, []);
 
+  /*
+   * Only the latest reload may replace the list. createPage adds the new page
+   * locally and reloads without waiting, so two quick New page clicks could
+   * otherwise let an older reload (fetched before page 2 existed) land last
+   * and drop page 2 out from under its open editor.
+   */
+  const reloadSeq = useRef(0);
   const reload = useCallback(async (wsId: string) => {
+    const seq = ++reloadSeq.current;
     const list = await api.listDocuments(wsId);
-    setDocs(list);
+    if (seq === reloadSeq.current) setDocs(list);
     return list;
   }, []);
 
@@ -246,13 +344,26 @@ function AppRoot() {
 
   const createPage = async (parentId: string | null) => {
     if (!workspaceId) return;
-    const doc = await api.createDocument(workspaceId, parentId, "Untitled");
-    await reload(workspaceId);
+    let doc: Document;
+    try {
+      doc = await api.createDocument(workspaceId, parentId, "Untitled");
+    } catch (e) {
+      toast(errorMessage(e, "Couldn’t create the page."));
+      return;
+    }
+    // Open it straight away; the full list catches up in the background.
+    setDocs((cur) => (cur.some((d) => d.id === doc.id) ? cur : [...cur, doc]));
+    setFocusDocId(doc.id);
     openDoc(doc.id);
+    void reload(workspaceId).catch(() => undefined);
   };
   const rename = async (id: string, title: string) => {
-    await api.updateDocument(id, { title: title.trim() || "Untitled" });
-    if (workspaceId) await reload(workspaceId);
+    try {
+      await api.updateDocument(id, { title: title.trim() || "Untitled" });
+    } catch (e) {
+      toast(errorMessage(e, "Couldn’t rename the page."));
+    }
+    if (workspaceId) await reload(workspaceId).catch(() => undefined);
   };
   /*
    * Reparent and/or reorder a page. Optimistic: the tree is reordered locally
@@ -271,24 +382,49 @@ function AppRoot() {
     } catch (e) {
       // Without this the rejection escapes as an unhandled promise rejection
       // and the row simply snaps back with no explanation. The server refuses
-      // moves for real reasons (a loop, another workspace), so say which.
-      setError(e instanceof Error ? e.message : "Couldn't move that page.");
+      // moves for real reasons (a loop, another workspace), so say which. A
+      // toast, not the app-level error: that one replaces the whole UI.
+      toast(errorMessage(e, "Couldn’t move that page."));
     } finally {
       // Reconcile either way, and never let a failing reload mask the original
       // error by throwing out of the finally.
       if (workspaceId) await reload(workspaceId).catch(() => undefined);
     }
   };
-  const archive = async (id: string) => {
-    await api.updateDocument(id, { archived: true });
+  /*
+   * Archive or trash a page from the tree, with an Undo in the toast. Both
+   * used to happen silently, so a stray click on the hover icons made a page
+   * vanish with no hint of where it went.
+   */
+  const shelve = async (id: string, shelf: "archived" | "trashed") => {
+    const title = docs.find((d) => d.id === id)?.title || "Untitled";
+    const wasOpen = tabs.includes(id);
+    try {
+      await api.updateDocument(id, shelf === "archived" ? { archived: true } : { trashed: true });
+    } catch (e) {
+      toast(errorMessage(e, "That didn’t work. Try again."));
+      return;
+    }
     closeTab(id);
-    if (workspaceId) await reload(workspaceId);
+    if (workspaceId) await reload(workspaceId).catch(() => undefined);
+    toast(shelf === "trashed" ? `Moved “${title}” to trash` : `Archived “${title}”`, {
+      action: {
+        label: "Undo",
+        run: async () => {
+          try {
+            await api.updateDocument(id, shelf === "archived" ? { archived: false } : { trashed: false });
+          } catch (e) {
+            toast(errorMessage(e, "Couldn’t restore the page."));
+            return;
+          }
+          if (workspaceId) await reload(workspaceId).catch(() => undefined);
+          if (wasOpen) openDoc(id);
+        },
+      },
+    });
   };
-  const trash = async (id: string) => {
-    await api.updateDocument(id, { trashed: true });
-    closeTab(id);
-    if (workspaceId) await reload(workspaceId);
-  };
+  const archive = (id: string) => shelve(id, "archived");
+  const trash = (id: string) => shelve(id, "trashed");
   const logout = () => {
     api.logout();
     setAuthed(false);
@@ -396,8 +532,20 @@ function AppRoot() {
     );
   }
 
+  const sidebarClass = narrow
+    ? drawerOpen
+      ? "drawer open"
+      : "drawer"
+    : sidebarHidden
+      ? "hidden"
+      : "";
+
   return (
-    <div className="layout">
+    <div className={narrow ? "layout narrow" : "layout"}>
+      <ToastHost />
+      {narrow && drawerOpen && (
+        <div className="drawer-scrim" onClick={() => setDrawerOpen(false)} aria-hidden />
+      )}
       <input
         ref={fileInputRef}
         type="file"
@@ -426,6 +574,9 @@ function AppRoot() {
         </div>
       )}
       <Sidebar
+        className={sidebarClass}
+        narrow={narrow}
+        onHide={toggleSidebar}
         docs={docs}
         activeId={activeId}
         workspaceId={workspaceId}
@@ -435,14 +586,18 @@ function AppRoot() {
         onToggleLabels={() => setLabelsShown((v) => !v)}
         onToggleTheme={toggleTheme}
         onOpen={openDoc}
-        onOpenView={setView}
+        onOpenView={openView}
         onCreate={createPage}
         onRename={rename}
         onArchive={archive}
         onTrash={trash}
         onMove={(id, patch) => void movePage(id, patch)}
         onLogout={logout}
-        onOpenImport={() => setShowImport(true)}
+        onOpenImport={() => {
+          // The import progress overlay sits under the drawer; get it out of the way.
+          setDrawerOpen(false);
+          setShowImport(true);
+        }}
         onOpenSearch={() => setShowSearch(true)}
       />
       {showImport && workspaceId && (
@@ -471,6 +626,7 @@ function AppRoot() {
           onSelect={openDoc}
           onClose={closeTab}
           onNew={() => createPage(null)}
+          sidebarToggle={!sidebarShown || narrow ? toggleSidebar : undefined}
         />
         {view === "graph" && workspaceId ? (
           <GraphView
@@ -500,6 +656,8 @@ function AppRoot() {
             childPages={childPages}
             onOpenPage={openDoc}
             onAutoTitle={handleAutoTitle}
+            autoFocus={focusDocId === activeId}
+            onFocused={() => setFocusDocId(null)}
           />
         ) : (
           <div className="empty">
@@ -530,6 +688,7 @@ function LoginScreen({
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const server = chosenServer();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -560,6 +719,8 @@ function LoginScreen({
         <input
           type="email"
           placeholder="you@example.com"
+          aria-label="Email"
+          autoFocus
           value={email}
           autoComplete="email"
           onChange={(e) => setEmail(e.target.value)}
@@ -568,6 +729,7 @@ function LoginScreen({
         <input
           type="password"
           placeholder="Password (min 8 characters)"
+          aria-label="Password"
           value={password}
           autoComplete={mode === "login" ? "current-password" : "new-password"}
           onChange={(e) => setPassword(e.target.value)}
@@ -575,19 +737,44 @@ function LoginScreen({
         />
         {err && <div className="auth-err">{err}</div>}
         <button className="btn btn-primary btn-lg auth-submit" type="submit" disabled={busy}>
-          {busy ? "…" : mode === "login" ? "Log in" : "Create account"}
+          {busy
+            ? mode === "login"
+              ? "Logging in…"
+              : "Creating account…"
+            : mode === "login"
+              ? "Log in"
+              : "Create account"}
         </button>
         <div className="auth-switch">
           {mode === "login" ? "No account?" : "Already have an account?"}{" "}
-          <a
+          <button
+            type="button"
+            className="link-btn"
             onClick={() => {
               setErr(null);
               setMode(mode === "login" ? "register" : "login");
             }}
           >
             {mode === "login" ? "Sign up" : "Log in"}
-          </a>
+          </button>
         </div>
+        {server && (
+          // Desktop picked a server at onboarding; without this there is no way
+          // to point the app somewhere else short of clearing its storage.
+          <div className="auth-switch auth-server">
+            {server.replace(/^https?:\/\//, "")}{" "}
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => {
+                forgetServer();
+                window.location.reload();
+              }}
+            >
+              Change server
+            </button>
+          </div>
+        )}
       </form>
     </div>
   );
@@ -607,6 +794,7 @@ function TabStrip({
   onSelect,
   onClose,
   onNew,
+  sidebarToggle,
 }: {
   tabs: string[];
   docs: Document[];
@@ -615,14 +803,30 @@ function TabStrip({
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onNew: () => void;
+  /**
+   * Set while the sidebar is not docked (hidden, or a closed drawer on a
+   * narrow window). The strip then always renders, even with no tabs, because
+   * this button is the way back to the page tree.
+   */
+  sidebarToggle?: () => void;
 }) {
   const byId = useMemo(() => new Map(docs.map((d) => [d.id, d])), [docs]);
   const open = tabs.filter((id) => byId.has(id));
-  if (open.length === 0) return null;
+  if (open.length === 0 && !sidebarToggle) return null;
 
   return (
-    <div className="tabstrip" role="tablist">
-      <div className="tabstrip-scroll">
+    <div className="tabstrip">
+      {sidebarToggle && (
+        <button
+          className="tab-new tab-sidebar"
+          title={`Show sidebar (${MOD}\\)`}
+          aria-label="Show sidebar"
+          onClick={sidebarToggle}
+        >
+          <Icon name="panel-left" size={16} />
+        </button>
+      )}
+      <div className="tabstrip-scroll" role="tablist">
         {open.map((id) => {
           const active = id === activeId;
           return (
@@ -710,6 +914,7 @@ function FilePreviewModal({
   kind: PreviewKind;
   onClose: () => void;
 }) {
+  useEscape(onClose);
   return (
     <div className="preview-overlay" onClick={onClose}>
       <div className="preview-card" onClick={(e) => e.stopPropagation()}>
@@ -966,6 +1171,7 @@ function ImportVaultModal({
   onPickVault: () => void;
   onClose: () => void;
 }) {
+  useEscape(onClose);
   return (
     <div className="conn-overlay" onClick={onClose}>
       <div className="conn-card import-card-modal" onClick={(e) => e.stopPropagation()}>
@@ -1002,6 +1208,9 @@ function ImportVaultModal({
 type MainView = "editor" | "tasks" | "graph" | "assets" | "archive" | "trash";
 
 function Sidebar({
+  className,
+  narrow,
+  onHide,
   docs,
   activeId,
   workspaceId,
@@ -1041,9 +1250,19 @@ function Sidebar({
   onLogout: () => void;
   onOpenImport: () => void;
   onOpenSearch: () => void;
+  /** Layout state from AppRoot: "", "hidden", "drawer" or "drawer open". */
+  className: string;
+  /** Narrow window: the sidebar is a drawer, so its hide button reads "Close". */
+  narrow: boolean;
+  onHide: () => void;
 }) {
   const [showConnections, setShowConnections] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  useEscape(() => setShowSettings(false), showSettings);
+  // A hidden sidebar must not keep an invisible popover (and its Escape) open.
+  useEffect(() => {
+    if (className === "hidden" || className === "drawer") setShowSettings(false);
+  }, [className]);
 
   // User-resizable width: drag the right edge; persisted across reloads.
   const [width, setWidth] = useState<number>(() => {
@@ -1284,10 +1503,21 @@ function Sidebar({
     : null;
 
   return (
-    <aside className="sidebar" style={{ width, minWidth: width }}>
+    <aside
+      className={className ? `sidebar ${className}` : "sidebar"}
+      style={narrow ? undefined : { width, minWidth: width }}
+    >
       <div className="sidebar-head">
         <span className="brand">selfnote</span>
         <div className="head-actions">
+          <button
+            className="icon-btn"
+            title={narrow ? "Close sidebar" : `Hide sidebar (${MOD}\\)`}
+            aria-label={narrow ? "Close sidebar" : "Hide sidebar"}
+            onClick={onHide}
+          >
+            <Icon name="panel-left" size={17} />
+          </button>
           <button
             className="icon-btn"
             title={allCollapsed ? "Expand all" : "Collapse all"}
@@ -1309,10 +1539,10 @@ function Sidebar({
         </div>
       </div>
       <div className="sidebar-nav">
-        <button className="nav-item" onClick={onOpenSearch} title="Search (⌘K / Ctrl+K)">
+        <button className="nav-item" onClick={onOpenSearch} title={`Search (${MOD}K)`}>
           <span className="nav-item-icon"><Icon name="search" size={16} /></span>
           Search
-          <kbd className="nav-kbd">⌘K</kbd>
+          <kbd className="nav-kbd">{MOD}K</kbd>
         </button>
         <button
           className={view === "tasks" ? "nav-item active" : "nav-item"}
@@ -1682,6 +1912,8 @@ function Row({
             onKeyDown={(e) => {
               if (e.key === "Enter") commit();
               if (e.key === "Escape") {
+                // Handled here: do not also close the drawer around the tree.
+                e.preventDefault();
                 setDraft(doc.title);
                 setEditing(false);
               }
@@ -1908,6 +2140,13 @@ const STATUS_COLOR: Record<ConnectionStatus, string> = {
   offline: "var(--muted)",
 };
 
+const STATUS_LABEL: Record<ConnectionStatus, string> = {
+  connecting: "Connecting…",
+  connected: "Synced",
+  disconnected: "Reconnecting…",
+  offline: "Offline, edits saved on this device",
+};
+
 function EditorPane(props: {
   doc: Document;
   user: EditorUser;
@@ -1916,6 +2155,9 @@ function EditorPane(props: {
   childPages: Document[];
   onOpenPage: (id: string) => void;
   onAutoTitle: (title: string) => void;
+  /** Put the caret in the editor once it is ready (a page just created). */
+  autoFocus?: boolean;
+  onFocused?: () => void;
 }) {
   const { doc } = props;
   const [token, setToken] = useState<string | null>(null);
@@ -1957,6 +2199,8 @@ function EditorPaneInner({
   childPages,
   onOpenPage,
   onAutoTitle,
+  autoFocus,
+  onFocused,
 }: {
   doc: Document;
   token: string;
@@ -1967,6 +2211,8 @@ function EditorPaneInner({
   childPages: Document[];
   onOpenPage: (id: string) => void;
   onAutoTitle: (title: string) => void;
+  autoFocus?: boolean;
+  onFocused?: () => void;
 }) {
   const connection = useMemo(
     () => createDocConnection(doc.id, { serverUrl: SYNC_URL, token }),
@@ -1976,6 +2222,11 @@ function EditorPaneInner({
   const [showShares, setShowShares] = useState(false);
   const [ai, setAi] = useState<AiStatus | null>(null);
   const [showAssist, setShowAssist] = useState(false);
+  // Once opened, Assist stays mounted (hidden when closed) to keep its thread.
+  const [assistMounted, setAssistMounted] = useState(false);
+  useEffect(() => {
+    if (showAssist) setAssistMounted(true);
+  }, [showAssist]);
   // Composer prefill for "Ask AI about selection" from the formatting toolbar.
   const [assistPrefill, setAssistPrefill] = useState("");
   const [showHistory, setShowHistory] = useState(false);
@@ -2081,6 +2332,34 @@ function EditorPaneInner({
 
   useConnectionLifecycle(connection, setStatus);
 
+  // A page just created takes the caret, so New page means "start typing".
+  const onFocusedRef = useRef(onFocused);
+  onFocusedRef.current = onFocused;
+  useEffect(() => {
+    if (!autoFocus || !editor) return;
+    if (mode !== "rw") {
+      onFocusedRef.current?.();
+      return;
+    }
+    // Next frame: the editor view is mounted but may still be laying out.
+    const raf = requestAnimationFrame(() => {
+      try {
+        (editor as unknown as { focus: () => void }).focus();
+      } catch {
+        /* nothing to focus; the user can still click in */
+      }
+      onFocusedRef.current?.();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [autoFocus, editor, mode]);
+
+  // Escape closes whichever of these was opened last.
+  useEscape(() => setShowShares(false), showShares);
+  useEscape(() => setShowHistory(false), showHistory);
+  useEscape(() => setShowAssist(false), showAssist);
+  useEscape(() => setMenuOpen(false), menuOpen);
+  useEscape(() => setShowAttach(false), showAttach);
+
   // One-shot: does this server have an AI backend? (Silently false if not.)
   useEffect(() => {
     let alive = true;
@@ -2183,9 +2462,17 @@ function EditorPaneInner({
           awareness needs them to paint remote cursors.
         */}
         <PresenceChips connection={connection} />
-        <span className="status">
+        {/*
+          Quiet while everything is fine: a dot with a tooltip. Words only
+          when sync needs attention, which is the only time they say anything.
+        */}
+        <span
+          className={status === "connected" ? "status ok" : "status"}
+          title={STATUS_LABEL[status]}
+          role="status"
+        >
           <span className="dot" style={{ background: STATUS_COLOR[status] }} />
-          {status}
+          {status !== "connected" && <span className="status-label">{STATUS_LABEL[status]}</span>}
         </span>
         <div className="topbar-right">
           {attachments.length > 0 && (
@@ -2193,6 +2480,7 @@ function EditorPaneInner({
               <button
                 className={showAttach ? "toggle on" : "toggle"}
                 title="Files attached to this page"
+                aria-label={`${attachments.length} attached files`}
                 onClick={() => setShowAttach((v) => !v)}
               >
                 <Icon name="paperclip" size={15} /> {attachments.length}
@@ -2226,27 +2514,33 @@ function EditorPaneInner({
             <button
               className={showAssist ? "toggle on" : "toggle"}
               onClick={() => setShowAssist((v) => !v)}
+              aria-label="Assist"
+              title="Assist"
             >
-              <Icon name="sparkles" size={15} /> Assist
+              <Icon name="sparkles" size={15} /> <span className="toggle-label">Assist</span>
             </button>
           )}
           <button
             className={showHistory ? "toggle on" : "toggle"}
-            title="Version history (⌘⇧H)"
+            title={`Version history (${MOD}Shift+H)`}
+            aria-label="Version history"
             onClick={() => setShowHistory((v) => !v)}
           >
-            <Icon name="clock" size={15} /> History
+            <Icon name="clock" size={15} /> <span className="toggle-label">History</span>
           </button>
           <button
             className={showShares ? "toggle on" : "toggle"}
+            aria-label="Share"
+            title="Share"
             onClick={() => setShowShares((v) => !v)}
           >
-            Share
+            <Icon name="share-2" size={15} /> <span className="toggle-label">Share</span>
           </button>
           <div className="page-menu">
             <button
               className="toggle"
               title="Page menu"
+              aria-label="Page menu"
               onClick={() => setMenuOpen((v) => !v)}
             >
               <Icon name="more-horizontal" size={16} />
@@ -2359,8 +2653,9 @@ function EditorPaneInner({
           )}
           <BacklinksPanel docId={doc.id} refreshKey={backlinksRefresh} onOpen={onOpenPage} />
         </div>
-        {showAssist && ai && (
+        {(showAssist || assistMounted) && ai && (
           <AssistPanel
+            hidden={!showAssist}
             editor={editor}
             status={ai}
             docId={doc.id}

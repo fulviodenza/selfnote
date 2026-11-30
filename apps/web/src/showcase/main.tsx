@@ -261,7 +261,12 @@ function Gallery() {
       <Section title="Feedback" note="Toasts for confirmations; banners for state that stays.">
         <Row>
           <span className="toast">
-            Link copied <button className="toast-action">Undo</button>
+            Moved “Groceries” to trash <button className="toast-action">Undo</button>
+          </span>
+        </Row>
+        <Row>
+          <span className="auth-switch">
+            No account? <button className="link-btn">Sign up</button>
           </span>
         </Row>
         <div className="editor-toast sc-banner">This page changed on the server. Showing the latest version.</div>

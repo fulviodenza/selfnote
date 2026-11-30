@@ -8,6 +8,7 @@ import { api, type TokenInfo } from "./api";
 import { CalendarFeedCard } from "./CalendarFeed";
 import { VoiceSettingsCard } from "./VoiceSettings";
 import { Icon } from "./Icon";
+import { useEscape } from "./ui";
 
 /** The instance's public origin — what the MCP server should point SELFNOTE_URL at. */
 const INSTANCE_URL = window.location.origin;
@@ -20,6 +21,7 @@ export function ConnectionsModal({
   /** Current workspace — enables the calendar-feed card when present. */
   workspaceId?: string | null;
 }) {
+  useEscape(onClose);
   const [tokens, setTokens] = useState<TokenInfo[] | null>(null);
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);

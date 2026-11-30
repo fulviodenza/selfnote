@@ -285,7 +285,11 @@ export function LabelBar({
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && q && !exactExists) void createFromQuery();
-                  if (e.key === "Escape") setPickerOpen(false);
+                  if (e.key === "Escape") {
+                    // Handled here, so the panel behind the picker stays open.
+                    e.preventDefault();
+                    setPickerOpen(false);
+                  }
                 }}
               />
               {editing && (
@@ -295,7 +299,10 @@ export function LabelBar({
                     onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") void saveEdit();
-                      if (e.key === "Escape") setEditing(null);
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        setEditing(null);
+                      }
                     }}
                   />
                   <div className="label-edit-actions">

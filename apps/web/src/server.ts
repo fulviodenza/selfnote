@@ -44,6 +44,23 @@ export function saveServer(input: string): void {
   localStorage.setItem(KEY, deriveFromBase(input).base);
 }
 
+/**
+ * The saved server, when the user picked one at onboarding (desktop). A
+ * browser served by an instance never has one, so it never offers to change.
+ */
+export function chosenServer(): string | null {
+  return isServedOrigin ? null : savedBase();
+}
+
+/** Forget the saved server so the next load shows onboarding again. */
+export function forgetServer(): void {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* storage unavailable: nothing saved to forget */
+  }
+}
+
 /** HTTP API base — same-origin `/api` in the browser, absolute when configured. */
 export function apiBase(): string {
   const b = savedBase();

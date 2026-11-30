@@ -753,10 +753,10 @@ button.toggle.on {
   font-style: italic;
 }
 
+/* Same left edge as the page text (BlockNote pads the editor by the gutter). */
 .subpages {
-  max-width: 720px;
-  margin: 12px auto 0;
-  padding: 16px var(--page-gutter) 0;
+  margin: 12px var(--page-gutter) 0;
+  padding: 16px 0 0;
   border-top: 1px solid var(--border);
 }
 
@@ -918,9 +918,27 @@ button.toggle.on {
   text-align: center;
 }
 
-.auth-switch a {
+.auth-switch a,
+.link-btn {
   color: var(--accent);
   cursor: pointer;
+}
+
+/* A text link that is really an action: a button, so it takes focus. */
+.link-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+}
+.link-btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-server {
+  margin-top: -6px;
+  font-size: 13px;
 }
 
 /* ---------------- share bar ---------------- */
@@ -3545,7 +3563,7 @@ button.toggle.danger:hover {
 
 /* ---------------- backlinks panel ("Linked references") ---------------- */
 .backlinks {
-  margin: 32px 0 8px;
+  margin: 32px var(--page-gutter) 8px;
   padding-top: 20px;
   border-top: 1px solid var(--border);
 }
@@ -3728,4 +3746,133 @@ button.toggle.danger:hover {
 
 .graph-canvas:active {
   cursor: grabbing;
+}
+
+/* ======================= toasts (app-wide) ======================= */
+.toast-host {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 200;
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+.toast-host .toast {
+  pointer-events: auto;
+  animation: toast-in 0.16s ease-out;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* A closed Assist panel stays mounted to keep its conversation. */
+.assist[hidden] {
+  display: none;
+}
+
+/* ======================= quieter sync status ======================= */
+.status.ok {
+  /* Just the dot while synced: nothing to read. */
+  gap: 0;
+}
+
+/* ======================= sidebar: hide and drawer ======================= */
+.sidebar.hidden {
+  display: none;
+}
+
+.tab-sidebar {
+  margin-right: 2px;
+}
+
+/* Tree row actions: reachable by keyboard, and always shown on touch screens
+   where there is no hover to reveal them. */
+.row:focus-within .row-actions {
+  display: flex;
+}
+@media (hover: none) {
+  .row-actions {
+    display: flex;
+  }
+}
+
+/* Narrow windows (and phones): the sidebar slides over the content. */
+.layout.narrow .sidebar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
+  width: min(320px, 86vw);
+  min-width: 0;
+  box-shadow: var(--shadow-floating);
+  transform: translateX(-104%);
+  visibility: hidden;
+  transition:
+    transform 0.2s ease,
+    visibility 0s linear 0.2s;
+}
+.layout.narrow .sidebar.open {
+  transform: none;
+  visibility: visible;
+  transition: transform 0.2s ease;
+}
+.layout.narrow .sidebar-resize {
+  display: none;
+}
+.drawer-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: var(--scrim);
+}
+
+/* ======================= responsive editor ======================= */
+/* History and Assist float over the page instead of squeezing it. */
+@media (max-width: 1100px) {
+  .editor-body {
+    position: relative;
+  }
+  .editor-body > .assist {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    box-shadow: var(--shadow-floating);
+  }
+}
+
+@media (max-width: 720px) {
+  :root {
+    --page-gutter: 24px;
+  }
+  /* BlockNote pads the page by its own 54px; follow the gutter instead. */
+  .editor-scroll .bn-editor {
+    padding-inline: var(--page-gutter);
+  }
+  .topbar {
+    gap: 8px;
+  }
+  .topbar-right {
+    gap: 6px;
+  }
+  /* Icon-only: the label stays as aria-label and title. */
+  .topbar .toggle-label {
+    display: none;
+  }
+  .topbar button.toggle {
+    padding: 9px 11px;
+  }
+}
+
+@media (max-width: 600px) {
+  .editor-body > .assist {
+    width: 100%;
+    min-width: 0;
+  }
 }

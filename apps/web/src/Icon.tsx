@@ -45,7 +45,8 @@ export type IconName =
   | "film"
   | "music"
   | "log-out"
-  | "chevrons-down-up";
+  | "chevrons-down-up"
+  | "panel-left";
 
 const PATHS: Record<IconName, ReactNode> = {
   x: <path d="M18 6 6 18M6 6l12 12" />,
@@ -202,6 +203,12 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   "chevrons-down-up": <path d="m7 20 5-5 5 5M7 4l5 5 5-5" />,
+  "panel-left": (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M9 3v18" />
+    </>
+  ),
 };
 
 export function Icon({

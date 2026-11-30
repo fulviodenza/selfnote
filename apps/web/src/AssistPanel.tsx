@@ -162,6 +162,7 @@ export function AssistPanel({
   docId,
   workspaceId,
   prefill,
+  hidden = false,
   onClose,
   onStaged,
 }: {
@@ -171,6 +172,11 @@ export function AssistPanel({
   workspaceId: string;
   /** Seed the composer (e.g. "Ask AI about selection"); user finishes the thought. */
   prefill?: string;
+  /**
+   * Closed but kept mounted, so the conversation survives closing the panel
+   * (Escape closes it now, and an unmount would throw the thread away).
+   */
+  hidden?: boolean;
   onClose: () => void;
   /** Called with a freshly-staged proposal so the parent can open the diff gate. */
   onStaged: (proposal: AiProposal) => void;
@@ -190,6 +196,11 @@ export function AssistPanel({
     setContext([]);
     setMessages([]);
   }, [docId]);
+
+  // Reopening puts the caret back in the composer.
+  useEffect(() => {
+    if (!hidden) inputRef.current?.focus();
+  }, [hidden]);
 
   // Seed the composer from the host (e.g. "Ask AI about selection").
   useEffect(() => {
@@ -322,7 +333,7 @@ export function AssistPanel({
   const badge = [status.provider, status.model].filter(Boolean).join(" · ");
 
   return (
-    <aside className="assist">
+    <aside className="assist" hidden={hidden}>
       <div className="assist-head">
         <div className="assist-brand">
           <span className="assist-spark"><Icon name="sparkles" size={16} /></span>

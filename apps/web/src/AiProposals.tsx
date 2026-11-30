@@ -13,6 +13,7 @@
  * Accept applies the diff server-side; the normal sync path re-renders the note.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEscape } from "./ui";
 import { api, type AiProposal } from "./api";
 import { Icon } from "./Icon";
 
@@ -141,6 +142,7 @@ export function AiDiffPreview({
   onClose: () => void;
   onResolved: () => void;
 }) {
+  useEscape(onClose);
   // Local queue: proposals drop out as they're accepted/rejected.
   const [queue, setQueue] = useState<AiProposal[]>(proposals);
   const [busy, setBusy] = useState(false);
