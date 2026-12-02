@@ -90,10 +90,15 @@ export function BacklinksPanel({
     }
   }, [docId]);
 
+  // A new page starts from the spinner; a refresh of the same page keeps the
+  // current list on screen until the new one arrives, so the editor above
+  // does not jump while you type.
   useEffect(() => {
-    if (offline) return; // network-only; the offline placeholder covers this
     setBacklinks(null);
     setOutgoing(null);
+  }, [docId]);
+  useEffect(() => {
+    if (offline) return; // network-only; the offline placeholder covers this
     void load();
   }, [load, offline, refreshKey]);
 

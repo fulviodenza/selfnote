@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { Feather } from "@expo/vector-icons";
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -24,6 +25,10 @@ import {
 } from "react-native";
 import { api, type BulkLabelStatus, type Label, type LabelSuggestion } from "../api";
 import { hitSlop, radius, spacing } from "../theme";
+
+/* The chips are about 24pt tall; pad the touch area (vertically, so
+   neighbours in the row do not overlap) up to the 48pt target. */
+const CHIP_SLOP = { top: 12, bottom: 12 };
 import { Sheet } from "../ui";
 import { useTheme } from "../theme-context";
 
@@ -86,7 +91,17 @@ export function BulkLabelButton({
   return (
     <Pressable
       style={styles.bulkBtn}
-      onPress={() => void start()}
+      onPress={() =>
+        // It reads and tags the whole workspace, so ask before starting.
+        Alert.alert(
+          "Label all notes with AI?",
+          "The AI reads every unlabeled page and adds labels to it. This can take a while.",
+          [
+            { text: "Cancel", style: "cancel" },
+            { text: "Start", onPress: () => void start() },
+          ],
+        )
+      }
       disabled={status?.running ?? false}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -136,6 +151,9 @@ export function LabelRow({
   const [suggesting, setSuggesting] = useState(false);
   // Manage mode: the label being renamed/deleted in the sheet.
   const [editing, setEditing] = useState<Label | null>(null);
+  // Delete needs a second tap; any change of the label being edited disarms it.
+  const [deleteArmed, setDeleteArmed] = useState(false);
+  useEffect(() => setDeleteArmed(false), [editing?.id]);
 
   const reload = useCallback(async () => {
     try {
@@ -274,12 +292,25 @@ export function LabelRow({
             </Pressable>
           </View>
         ))}
-        <Pressable style={styles.addBtn} onPress={() => setSheetOpen(true)}>
+        <Pressable
+          style={styles.addBtn}
+          onPress={() => setSheetOpen(true)}
+          hitSlop={CHIP_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel="Add label"
+        >
           <Feather name="plus" size={12} color={colors.inkSoft} />
           <Text style={styles.addText}>Label</Text>
         </Pressable>
         {aiAvailable ? (
-          <Pressable style={styles.addBtn} onPress={() => void suggest()} disabled={suggesting}>
+          <Pressable
+            style={styles.addBtn}
+            onPress={() => void suggest()}
+            disabled={suggesting}
+            hitSlop={CHIP_SLOP}
+            accessibilityRole="button"
+            accessibilityLabel="Suggest labels"
+          >
             {suggesting ? (
               <ActivityIndicator size="small" color={colors.accent} />
             ) : (
@@ -293,6 +324,9 @@ export function LabelRow({
             key={s.name}
             style={[styles.chip, styles.suggestion]}
             onPress={() => void accept(s)}
+            hitSlop={CHIP_SLOP}
+            accessibilityRole="button"
+            accessibilityLabel={`Add suggested label ${s.name}`}
           >
             <Feather name="plus" size={11} color={colors.inkSoft} />
             <Text style={styles.chipText}>{s.name}</Text>
@@ -326,20 +360,26 @@ export function LabelRow({
                 onSubmitEditing={() => void saveEdit()}
               />
               <View style={styles.editActions}>
+                {/* Two taps: deleting a label untags every page that has it. */}
                 <Pressable
-                  onPress={() => void removeLabel()}
+                  onPress={() => (deleteArmed ? void removeLabel() : setDeleteArmed(true))}
+                  hitSlop={12}
                   accessibilityRole="button"
-                  accessibilityLabel={`Delete label ${editing.name}`}
+                  accessibilityLabel={
+                    deleteArmed ? `Confirm deleting label ${editing.name}` : `Delete label ${editing.name}`
+                  }
+                  style={styles.editDeleteWrap}
                 >
-                  <Text style={styles.editDelete}>Delete</Text>
+                  <Text style={styles.editDelete}>{deleteArmed ? "Delete from all pages?" : "Delete"}</Text>
                 </Pressable>
-                <Pressable onPress={() => setEditing(null)} accessibilityRole="button">
+                <Pressable onPress={() => setEditing(null)} accessibilityRole="button" hitSlop={12}>
                   <Text style={styles.editAction}>Cancel</Text>
                 </Pressable>
                 <Pressable
                   onPress={() => void saveEdit()}
                   accessibilityRole="button"
                   accessibilityLabel="Save label"
+                  hitSlop={12}
                 >
                   <Text style={[styles.editAction, { color: colors.accent }]}>Save</Text>
                 </Pressable>
@@ -449,7 +489,8 @@ const makeStyles = (colors: ReturnType<typeof useTheme>["colors"]) =>
     itemText: { flex: 1, fontSize: 14, color: colors.ink },
     edit: { gap: spacing.sm, marginTop: spacing.sm },
     editActions: { flexDirection: "row", alignItems: "center", gap: spacing.lg },
-    editDelete: { fontSize: 14, fontWeight: "600", color: colors.danger, marginRight: "auto" },
+    editDeleteWrap: { marginRight: "auto" },
+    editDelete: { fontSize: 14, fontWeight: "600", color: colors.danger },
     editAction: { fontSize: 14, fontWeight: "600", color: colors.inkSoft },
     itemOn: { fontWeight: "600" },
     empty: { color: colors.inkSoft, fontSize: 13, padding: spacing.sm },

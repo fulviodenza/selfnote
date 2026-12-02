@@ -430,11 +430,24 @@ async function withRefresh<T>(send: () => Promise<T>): Promise<T> {
   try {
     return await send();
   } catch (e) {
-    if ((e as { status?: number }).status === 401 && (await tryRefresh())) {
-      return await send();
+    if ((e as { status?: number }).status === 401) {
+      if (await tryRefresh()) return await send();
+      // The refresh token is gone or refused: the session is over. Tell the
+      // app so it can go back to sign-in instead of showing a dead screen.
+      for (const l of sessionExpiredListeners) l();
     }
     throw e;
   }
+}
+
+const sessionExpiredListeners = new Set<() => void>();
+
+/** Called when an authed request 401s and the token refresh fails too. */
+export function onSessionExpired(listener: () => void): () => void {
+  sessionExpiredListeners.add(listener);
+  return () => {
+    sessionExpiredListeners.delete(listener);
+  };
 }
 
 /** Authed request with one automatic refresh-and-retry on 401. */
@@ -442,7 +455,23 @@ async function req<T>(path: string, options: RequestInit = {}): Promise<T> {
   return withRefresh(() => raw<T>(path, options));
 }
 
-async function tryRefresh(): Promise<boolean> {
+/*
+ * Single flight. The server rotates refresh tokens, so two requests that 401
+ * together and both refresh with the same token would see the second refresh
+ * fail, clear the session the first one just saved, and sign the user out of
+ * a session that was fine. Everyone waits on the one refresh instead.
+ */
+let refreshInFlight: Promise<boolean> | null = null;
+function tryRefresh(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = refreshOnce().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+async function refreshOnce(): Promise<boolean> {
   if (!refreshToken) return false;
   try {
     const auth = await raw<AuthResponse>(

@@ -87,6 +87,11 @@ export interface WebViewEditorProps {
    * server's dedupe/filtering; lets the parent refresh its outgoing/backlinks UI.
    */
   onLinksChanged?: (count: number) => void;
+  /**
+   * The first block’s text when it is a heading, reported on the same
+   * debounced scan as the links. Lets the host name an "Untitled" page.
+   */
+  onFirstHeading?: (text: string) => void;
   /** Surface a slash-command failure (e.g. AI summarize 409) to the user. */
   onError?: (message: string) => void;
   /** Selection toolbar: "Copy as Markdown" hands the rendered selection here. */
@@ -108,6 +113,7 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
       aiFeatures = [],
       onNavigateToDoc,
       onLinksChanged,
+      onFirstHeading,
       onError,
       onCopyMarkdown,
       onAskAi,
@@ -123,6 +129,7 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
       workspaceId,
       onNavigateToDoc,
       onLinksChanged,
+      onFirstHeading,
       onError,
       onCopyMarkdown,
       onAskAi,
@@ -132,6 +139,7 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
       workspaceId,
       onNavigateToDoc,
       onLinksChanged,
+      onFirstHeading,
       onError,
       onCopyMarkdown,
       onAskAi,
@@ -249,6 +257,7 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
         context?: string;
         id?: string;
         links?: OutgoingLinkInput[];
+        firstHeading?: string;
       };
       try {
         msg = JSON.parse(e.nativeEvent.data);
@@ -295,6 +304,9 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
       } else if (msg.type === "linksChanged" && Array.isArray(msg.links)) {
         // The editor re-scanned its "selfnote:<id>" links; report the full set.
         void handleLinksChanged(msg.links);
+        if (typeof msg.firstHeading === "string" && msg.firstHeading) {
+          cfg.current.onFirstHeading?.(msg.firstHeading);
+        }
       } else if (msg.type === "console") {
         console.warn(`[webview:${msg.level}] ${msg.text}`);
       }
@@ -321,10 +333,21 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
     // stored set via PUT /documents/:id/links (backlinks-graph.md §3.1/§5). This
     // piggybacks the editor's persistence cadence and simply flushes on reconnect
     // when offline (the next scan re-reports the same set).
+    /*
+     * The scan fires after every typing pause, but the link set rarely changes.
+     * Skipping an unchanged set saves the PUT and, more visibly, the backlinks
+     * refetch that used to follow each pause and make the page jump.
+     */
+    const lastLinks = useRef<string | null>(null);
     const handleLinksChanged = async (links: OutgoingLinkInput[]) => {
       const { docId: self, onLinksChanged, onError } = cfg.current;
+      const key = JSON.stringify(
+        links.map((l) => [l.target_id, l.label ?? null]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+      );
+      if (key === lastLinks.current) return;
       try {
         const count = await api.putDocLinks(self, links);
+        lastLinks.current = key;
         onLinksChanged?.(count);
       } catch (e) {
         // Offline / transient: the next scan re-reports; a viewer (403) simply

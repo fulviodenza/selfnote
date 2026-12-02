@@ -62,7 +62,7 @@ export function DuePickerSheet({
   const preview = dueLabel({ ...task, due_at: date.toISOString(), due_all_day: allDay });
 
   return (
-    <Sheet title="Due date" onClose={onClose}>
+    <Sheet title="Due date" onClose={onClose} modal>
       <View style={styles.previewRow}>
         <Text style={[type.label, { color: colors.inkSoft }]}>When</Text>
         <Text style={[type.body, { color: colors.ink }]}>{preview}</Text>
