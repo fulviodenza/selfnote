@@ -328,7 +328,11 @@ export function CollaborativeEditor({
     // First, before any registerPlugin below rebuilds the plugin views: those
     // rebuilds destroy y-prosemirror's UndoManager, which left Ctrl/Cmd+Z
     // with nothing to undo.
-    keepUndoManagerAlive(editor as unknown as Parameters<typeof keepUndoManagerAlive>[0]);
+    if (!keepUndoManagerAlive(editor as unknown as Parameters<typeof keepUndoManagerAlive>[0])) {
+      // The editor is always collaborative, so this means the undo plugin
+      // could not be found and Ctrl/Cmd+Z may die on the next plugin rebuild.
+      console.warn("selfnote editor: no Yjs UndoManager found to keep alive");
+    }
     ensureCalloutStyles();
     ensureMathStyles();
     registerCalloutInputRule(editor as unknown as Parameters<typeof registerCalloutInputRule>[0]);

@@ -63,7 +63,7 @@ interface UndoManagerInternals {
   trackedOrigins: Set<unknown>;
   afterTransactionHandler: unknown;
   destroy: unknown;
-  doc: { on: (event: string, handler: unknown) => void };
+  doc: { on: (event: string, handler: unknown) => void; isDestroyed?: boolean };
 }
 
 /** A ProseMirror plugin, as much of it as the revival patch touches. */
@@ -79,9 +79,23 @@ const REVIVAL_PATCHED = Symbol.for("selfnote.undoRevival");
  * Undo the teardown `UndoManager.destroy()` did, if it did one. The manager
  * puts itself in its own tracked origins on construction and only `destroy()`
  * takes it out, so its absence is the "dead" signal. Idempotent.
+ *
+ * These are yjs internals (13.6), so every field is checked first: attaching
+ * an undefined listener would make every later doc transaction throw, which
+ * is far worse than a dead undo. A manager whose doc was itself destroyed
+ * (the note was closed) stays dead.
  */
 function reviveUndoManager(manager: UndoManagerInternals): void {
+  if (!(manager.trackedOrigins instanceof Set)) return;
   if (manager.trackedOrigins.has(manager)) return;
+  if (
+    typeof manager.afterTransactionHandler !== "function" ||
+    typeof manager.destroy !== "function" ||
+    typeof manager.doc?.on !== "function" ||
+    manager.doc.isDestroyed
+  ) {
+    return;
+  }
   manager.trackedOrigins.add(manager);
   manager.doc.on("afterTransaction", manager.afterTransactionHandler);
   manager.doc.on("destroy", manager.destroy);
@@ -119,8 +133,13 @@ export function keepUndoManagerAlive(editor: UndoApi): boolean {
       continue;
     }
     if (!manager || typeof (manager as { undo?: unknown }).undo !== "function") continue;
-    // A StrictMode double mount can already have killed it.
-    reviveUndoManager(manager);
+    // A StrictMode double mount can already have killed it. Never let the
+    // revival throw into the host's effect.
+    try {
+      reviveUndoManager(manager);
+    } catch {
+      /* the spec.view patch below still gets its chance */
+    }
     const spec = plugin.spec as PmPluginLike["spec"] & { [REVIVAL_PATCHED]?: true };
     const original = spec.view;
     if (original && !spec[REVIVAL_PATCHED]) {
