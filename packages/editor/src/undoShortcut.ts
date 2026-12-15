@@ -12,7 +12,7 @@
  * are undone: a collaborator's edits are never rolled back.
  *
  * Returns a disposer; the host unregisters it when the editor unmounts.
- * Ported to the mobile WebView as setupUndoShortcut in editorHtml.ts — keep
+ * Ported to the mobile WebView as setupUndoShortcut in editorHtml.ts; keep
  * the two in sync.
  */
 /**
@@ -56,6 +56,107 @@ function undoManagerOf(view: PmView | undefined): UndoManagerLike | null {
     }
   }
   return null;
+}
+
+/** The Yjs UndoManager internals that `destroy()` tears down. */
+interface UndoManagerInternals {
+  trackedOrigins: Set<unknown>;
+  afterTransactionHandler: unknown;
+  destroy: unknown;
+  doc: { on: (event: string, handler: unknown) => void; isDestroyed?: boolean };
+}
+
+/** A ProseMirror plugin, as much of it as the revival patch touches. */
+interface PmPluginLike {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  getState?: (state: any) => any;
+  spec: { view?: (view: PmView) => unknown };
+}
+
+const REVIVAL_PATCHED = Symbol.for("selfnote.undoRevival");
+
+/**
+ * Undo the teardown `UndoManager.destroy()` did, if it did one. The manager
+ * puts itself in its own tracked origins on construction and only `destroy()`
+ * takes it out, so its absence is the "dead" signal. Idempotent.
+ *
+ * These are yjs internals (13.6), so every field is checked first: attaching
+ * an undefined listener would make every later doc transaction throw, which
+ * is far worse than a dead undo. A manager whose doc was itself destroyed
+ * (the note was closed) stays dead.
+ */
+function reviveUndoManager(manager: UndoManagerInternals): void {
+  if (!(manager.trackedOrigins instanceof Set)) return;
+  if (manager.trackedOrigins.has(manager)) return;
+  if (
+    typeof manager.afterTransactionHandler !== "function" ||
+    typeof manager.destroy !== "function" ||
+    typeof manager.doc?.on !== "function" ||
+    manager.doc.isDestroyed
+  ) {
+    return;
+  }
+  manager.trackedOrigins.add(manager);
+  manager.doc.on("afterTransaction", manager.afterTransactionHandler);
+  manager.doc.on("destroy", manager.destroy);
+}
+
+/**
+ * Keep the collaboration UndoManager alive across ProseMirror plugin-view
+ * rebuilds.
+ *
+ * y-prosemirror's `yUndoPlugin` keeps its UndoManager in plugin STATE but
+ * calls `undoManager.destroy()` from its plugin VIEW's `destroy`. ProseMirror
+ * tears down and rebuilds every plugin view whenever the plugin set changes
+ * (TipTap's `registerPlugin`, which our callout and math input rules use) and
+ * whenever the editor view is remounted (React StrictMode, BlockNote's
+ * `editable` toggle). The plugin state survives those, so the editor ends up
+ * holding a destroyed manager that records nothing: undo has an empty stack
+ * and Ctrl/Cmd+Z silently does nothing. The callout input rule registers its
+ * plugin right after mount, so without this undo was dead from the start.
+ *
+ * TipTap's own Collaboration extension works around the same y-prosemirror
+ * behaviour by wrapping the plugin's `spec.view`; this does the same: every
+ * new plugin view first revives the manager it is about to bind to. Must run
+ * before anything registers a plugin. Returns false when no UndoManager is
+ * found (no collaboration), so the caller can tell.
+ */
+export function keepUndoManagerAlive(editor: UndoApi): boolean {
+  const view = editor.prosemirrorView ?? editor._tiptapEditor?.view;
+  const plugins = view?.state?.plugins as PmPluginLike[] | undefined;
+  if (!view || !Array.isArray(plugins)) return false;
+  for (const plugin of plugins) {
+    let manager: UndoManagerInternals | undefined;
+    try {
+      manager = plugin?.getState?.(view.state)?.undoManager;
+    } catch {
+      continue;
+    }
+    if (!manager || typeof (manager as { undo?: unknown }).undo !== "function") continue;
+    // A StrictMode double mount can already have killed it. Never let the
+    // revival throw into the host's effect.
+    try {
+      reviveUndoManager(manager);
+    } catch {
+      /* the spec.view patch below still gets its chance */
+    }
+    const spec = plugin.spec as PmPluginLike["spec"] & { [REVIVAL_PATCHED]?: true };
+    const original = spec.view;
+    if (original && !spec[REVIVAL_PATCHED]) {
+      spec.view = (v: PmView) => {
+        try {
+          const m = plugin.getState?.(v.state)?.undoManager as UndoManagerInternals | undefined;
+          if (m) reviveUndoManager(m);
+        } catch {
+          /* fall through to the original view */
+        }
+        return original(v);
+      };
+      spec[REVIVAL_PATCHED] = true;
+    }
+    return true;
+  }
+  return false;
 }
 
 /** The slice of the BlockNote editor this shortcut needs. */
