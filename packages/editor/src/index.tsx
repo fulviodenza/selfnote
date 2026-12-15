@@ -39,7 +39,7 @@ import { ensureMathStyles, markMathInserted } from "./math";
 import { registerMathInputRules } from "./mathInputRule";
 import { registerMarkdownPaste } from "./markdownPaste";
 import { registerSelectAllShortcut } from "./selectAll";
-import { registerUndoShortcut } from "./undoShortcut";
+import { keepUndoManagerAlive, registerUndoShortcut } from "./undoShortcut";
 import {
   blocksToMarkdownWithCallouts,
   markdownToBlocksWithCallouts,
@@ -325,6 +325,10 @@ export function CollaborativeEditor({
   // Ctrl/Cmd+Z undo (works even when focus is outside the editor: toolbar
   // clicks, panels, and so on).
   useEffect(() => {
+    // First, before any registerPlugin below rebuilds the plugin views: those
+    // rebuilds destroy y-prosemirror's UndoManager, which left Ctrl/Cmd+Z
+    // with nothing to undo.
+    keepUndoManagerAlive(editor as unknown as Parameters<typeof keepUndoManagerAlive>[0]);
     ensureCalloutStyles();
     ensureMathStyles();
     registerCalloutInputRule(editor as unknown as Parameters<typeof registerCalloutInputRule>[0]);
