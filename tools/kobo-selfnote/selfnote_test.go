@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +24,10 @@ type fakeSelfnote struct {
 	pages    map[string][]string        // book key -> texts in page order
 	requests []ingestWire
 	trashed  map[string]bool
+	// An account that has not made a workspace yet, and how many personal
+	// access tokens have been handed out.
+	noWorkspace bool
+	minted      int
 }
 
 type ingestWire struct {
@@ -74,10 +79,18 @@ func newFake(t *testing.T) (*fakeSelfnote, *Client) {
 		if !authed(w, r, "jwt") {
 			return
 		}
+		f.mu.Lock()
+		f.minted++
+		f.mu.Unlock()
 		json.NewEncoder(w).Encode(map[string]string{"token": f.token})
 	})
 	mux.HandleFunc("GET /api/workspaces", func(w http.ResponseWriter, r *http.Request) {
-		if !authed(w, r, f.token) {
+		// A session and a personal access token both open this.
+		if r.Header.Get("authorization") != "Bearer jwt" && !authed(w, r, f.token) {
+			return
+		}
+		if f.noWorkspace {
+			fmt.Fprint(w, `[]`)
 			return
 		}
 		fmt.Fprint(w, `[{"id":"ws-1","name":"Home"}]`)
@@ -173,6 +186,52 @@ func TestLogin(t *testing.T) {
 	_, err = login(context.Background(), c.BaseURL, "me@example.com", "wrong", "Kobo highlights")
 	if err == nil || err.Error() != "invalid email or password" {
 		t.Errorf("bad password error = %v; want the server's own message", err)
+	}
+}
+
+// A login that is going to fail the workspace check must fail before a token
+// exists: one minted first would be live on the server and saved nowhere.
+func TestLoginMintsNothingForAnAccountItCannotUse(t *testing.T) {
+	f, c := newFake(t)
+	f.noWorkspace = true
+	_, err := login(context.Background(), c.BaseURL, "me@example.com", "hunter2", "Kobo highlights")
+	if err == nil || !strings.Contains(err.Error(), "no workspace") {
+		t.Errorf("err = %v; want the missing workspace reported", err)
+	}
+	if f.minted != 0 {
+		t.Errorf("minted %d tokens for an account with nowhere to put a page", f.minted)
+	}
+}
+
+// A revoked token or a dead connection fails every book the same way, so the
+// run stops at the first instead of waiting each one out.
+func TestSyncStopsWhenNoBookCanSucceed(t *testing.T) {
+	books := []Book{
+		{Key: "kobo:a", Title: "First", Highlights: []Highlight{{ID: "1", Text: "x"}}},
+		{Key: "kobo:b", Title: "Second", Highlights: []Highlight{{ID: "2", Text: "y"}}},
+	}
+
+	_, c := newFake(t)
+	c.Token = "snp_revoked"
+	var out bytes.Buffer
+	err := syncBooks(context.Background(), c, books, &out)
+	if err == nil || !strings.Contains(err.Error(), "kobo-selfnote login") || errors.As(err, &transientError{}) {
+		t.Errorf("revoked token: err = %v; want a final error that says to log in again", err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("revoked token: carried on past the first book:\n%s", out.String())
+	}
+
+	srv := httptest.NewServer(http.NotFoundHandler())
+	gone := newClient(srv.URL+"/api", "snp_test")
+	srv.Close()
+	out.Reset()
+	err = syncBooks(context.Background(), gone, books, &out)
+	if !errors.As(err, &transientError{}) {
+		t.Errorf("no connection: err = %v; want one a retry may clear", err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("no connection: carried on past the first book:\n%s", out.String())
 	}
 }
 

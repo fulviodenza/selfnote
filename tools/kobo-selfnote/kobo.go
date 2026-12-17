@@ -65,10 +65,12 @@ func findDB(explicit string) (string, error) {
 // snapshot copies the database somewhere private before it is opened. The file
 // is in WAL mode, so opening it in place makes SQLite create -shm and -wal
 // files beside it: on the device's own storage over USB, and next to a database
-// Nickel still has open when this runs on the Kobo. A copy is half a megabyte
-// and cannot disturb either. If Nickel checkpoints mid-copy the snapshot can
-// come out stale or unreadable; the next sync picks up whatever this one missed,
-// because the server skips what it already has.
+// Nickel still has open when this runs on the Kobo. A copy cannot disturb
+// either. It is as large as the library database (0.6 MB for a hundred books)
+// and on the Kobo it sits in RAM for the length of one sync. If Nickel
+// checkpoints mid-copy the snapshot can come out stale or unreadable; the next
+// sync picks up whatever this one missed, because the server skips what it
+// already has.
 func snapshot(dbPath string) (string, func(), error) {
 	dir, err := os.MkdirTemp("", "kobo-selfnote-")
 	if err != nil {
@@ -105,18 +107,68 @@ func copyFile(src, dst string) error {
 	return out.Close()
 }
 
-// Dog-ears and stylus markup share the Bookmark table with highlights. Type
-// tells them apart; rows from firmware that predates the column are highlights.
-const highlightsQuery = `
+// transientError marks a failure that a retry a few seconds later can clear:
+// a network that is not usable yet, or a database copied while Nickel was
+// writing it. main exits with exitTransient for these, and nothing else.
+type transientError struct{ err error }
+
+func (e transientError) Error() string { return e.err.Error() }
+func (e transientError) Unwrap() error { return e.err }
+
+// highlightsQuery builds the read for the columns this Bookmark table has.
+// Type, Color and Hidden were added by later firmware; a table without one is
+// read as if every row held that column's default.
+//
+// Dog-ears and stylus markup share the table with highlights, and Type tells
+// them apart. A hidden row is one Nickel no longer shows, so it is not sent:
+// the server writes a highlight once and never takes it back.
+func highlightsQuery(has map[string]bool) string {
+	typ, color, visible := "'highlight'", "null", ""
+	if has["type"] {
+		typ = "coalesce(b.Type, 'highlight')"
+	}
+	if has["color"] {
+		color = "b.Color"
+	}
+	if has["hidden"] {
+		// Both spellings a BOOL column can hold in SQLite.
+		visible = "\n  and lower(coalesce(b.Hidden, 0)) not in ('1', 'true')"
+	}
+	return `
 select b.BookmarkID, b.VolumeID, b.ContentID, b.Text, b.Annotation, b.DateCreated,
-       b.Color, b.ChapterProgress,
+       ` + color + `, b.ChapterProgress,
        b.StartContainerPath, b.StartOffset, b.EndContainerPath, b.EndOffset,
        c.Title, c.Attribution
 from Bookmark b
 left join content c on c.ContentID = b.VolumeID and c.ContentType = '6'
-where coalesce(b.Type, 'highlight') in ('highlight', 'note')
+where ` + typ + ` in ('highlight', 'note')` + visible + `
   and trim(coalesce(b.Text, '')) <> ''
 order by b.VolumeID, b.DateCreated, b.BookmarkID`
+}
+
+// bookmarkColumns lists the Bookmark table's columns, lower-cased.
+func bookmarkColumns(db *sql.DB) (map[string]bool, error) {
+	rows, err := db.Query("select name from pragma_table_info('Bookmark')")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	has := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		has[strings.ToLower(name)] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(has) == 0 {
+		return nil, errors.New("no Bookmark table in it")
+	}
+	return has, nil
+}
 
 // readBooks returns every book that has highlights, each with its highlights in
 // the order they were made.
@@ -127,15 +179,29 @@ func readBooks(dbPath string) ([]Book, error) {
 	}
 	defer cleanup()
 
+	books, err := readSnapshot(copyPath)
+	if err != nil {
+		// A copy taken mid-write can fail in any of the reads; the next one
+		// will not have been.
+		return nil, transientError{fmt.Errorf("reading highlights: %w", err)}
+	}
+	return books, nil
+}
+
+func readSnapshot(copyPath string) ([]Book, error) {
 	db, err := sql.Open("sqlite", copyPath)
 	if err != nil {
 		return nil, err
 	}
 	defer db.Close()
 
-	rows, err := db.Query(highlightsQuery)
+	has, err := bookmarkColumns(db)
 	if err != nil {
-		return nil, fmt.Errorf("reading highlights: %w", err)
+		return nil, err
+	}
+	rows, err := db.Query(highlightsQuery(has))
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
 
@@ -152,7 +218,14 @@ func readBooks(dbPath string) ([]Book, error) {
 		)
 		if err := rows.Scan(&id, &volume, &content, &text, &note, &created, &color, &progress,
 			&startPath, &startOffset, &endPath, &endOffset, &title, &author); err != nil {
-			return nil, fmt.Errorf("reading highlights: %w", err)
+			return nil, err
+		}
+		// SQL trim only knows spaces. Text that is nothing but line breaks or
+		// no-break spaces collapses to empty here, and the server refuses a
+		// whole batch over one empty highlight.
+		quote := collapseSpace(text.String)
+		if quote == "" {
+			continue
 		}
 		if len(books) == 0 || books[len(books)-1].Key != bookKey(volume) {
 			books = append(books, Book{
@@ -163,7 +236,7 @@ func readBooks(dbPath string) ([]Book, error) {
 		}
 		h := Highlight{
 			ID:        id,
-			Text:      collapseSpace(text.String),
+			Text:      quote,
 			Note:      collapseSpace(note.String),
 			CreatedAt: koboTime(created.String),
 			Locator: map[string]any{

@@ -130,6 +130,11 @@ func login(ctx context.Context, baseURL, email, password, tokenName string) (str
 		return "", err
 	}
 	c.Token = session.AccessToken
+	// Before minting: a token made for an account that then fails this check
+	// would be live on the server and stored nowhere.
+	if err := c.check(ctx); err != nil {
+		return "", err
+	}
 	var minted struct {
 		Token string `json:"token"`
 	}

@@ -69,6 +69,10 @@ The Kobo only turns Wi-Fi on when something asks for it, so a highlight goes out
 time it connects: when you tap Sync, open the store, or it wakes with Wi-Fi on. A firmware
 update can remove the hook; run `make kobo-install` again if syncing stops.
 
+Each sync copies the library database into `/tmp`, which is RAM on a Kobo, for as long as
+it takes to read it. That is 0.6 MB for a hundred books; a library large enough to make
+the database hundreds of megabytes will not fit.
+
 Checked on one Kobo, firmware 4.46.23852. Kobo's sshd forces root through a setup script
 that drops the requested command, so `scp` and `ssh host command` do not work there;
 `kobo/install.sh` feeds everything to that shell on stdin.
@@ -79,6 +83,10 @@ that drops the requested command, so `scp` and `ssh host command` do not work th
   the page: the server skips ids it has already seen.
 - Deleting a highlight on the Kobo does not remove its quote from the page.
 - Dog-ears and stylus markup are skipped.
+- A book you copied onto the Kobo yourself is known by its file path. Rename or move the
+  file and the Kobo treats it as a new book, which gets a new page.
+- Running `login` again mints another token with the same name. Revoke the old one under
+  Connections in the web app.
 
 ## Tests
 

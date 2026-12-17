@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 )
 
 const agentLabel = "app.selfnote.kobo"
@@ -96,8 +97,17 @@ func cmdInstallAgent(args []string) error {
 	domain := fmt.Sprintf("gui/%d", os.Getuid())
 	// Replace a previous install; failing because there was none is fine.
 	_ = exec.Command("launchctl", "bootout", domain+"/"+agentLabel).Run()
-	if out, err := exec.Command("launchctl", "bootstrap", domain, plistPath).CombinedOutput(); err != nil {
-		return fmt.Errorf("launchctl bootstrap: %v: %s", err, bytes.TrimSpace(out))
+	// bootout returns before launchd has finished letting go of the old agent,
+	// and a bootstrap that arrives in that window fails with an I/O error.
+	var out []byte
+	for attempt := 0; ; attempt++ {
+		if out, err = exec.Command("launchctl", "bootstrap", domain, plistPath).CombinedOutput(); err == nil {
+			break
+		}
+		if attempt == 4 {
+			return fmt.Errorf("launchctl bootstrap: %v: %s", err, bytes.TrimSpace(out))
+		}
+		time.Sleep(300 * time.Millisecond)
 	}
 	fmt.Printf("Installed. Highlights sync when the Kobo is plugged in; log at %s\n", logPath)
 	return nil

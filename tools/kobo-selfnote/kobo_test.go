@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -62,6 +63,12 @@ func newFixture(t *testing.T) (string, *sql.DB) {
 	bookmark("b-dogear", libera, "Testo della pagina", nil, "2026-12-13T21:06:00.000", "dogear", 0)
 	bookmark("b-markup", libera, "", nil, "2026-12-13T21:07:00.000", "markup", 0)
 	bookmark("b-empty", libera, "   ", nil, "2026-12-13T21:08:00.000", "highlight", 0)
+	// Blank to a reader, not to SQL's trim: a line break and a no-break space.
+	bookmark("b-blank", libera, "\n ", nil, "2026-12-13T21:08:30.000", "highlight", 0)
+	bookmark("b-hidden", libera, "Tolta dal lettore.", nil, "2026-12-13T21:09:00.000", "highlight", 0)
+	exec(`update Bookmark set Hidden = 1 where BookmarkID = 'b-hidden'`)
+	bookmark("b-hidden-text", libera, "Tolta anche questa.", nil, "2026-12-13T21:09:30.000", "highlight", 0)
+	exec(`update Bookmark set Hidden = 'true' where BookmarkID = 'b-hidden-text'`)
 	bookmark("s-1", store, "Hell is other academics.", nil, "2026-12-14T08:00:00Z", nil, 0)
 	bookmark("g-1", gone, "Still here.", nil, "2026-12-01T10:00:00.000", "highlight", 0)
 
@@ -90,7 +97,7 @@ func TestReadBooks(t *testing.T) {
 		t.Errorf("sideloaded book metadata = %q by %q", b.Title, b.Author)
 	}
 	if len(b.Highlights) != 2 {
-		t.Fatalf("got %d highlights, want 2 (dog-ear, markup and blank excluded): %+v", len(b.Highlights), b.Highlights)
+		t.Fatalf("got %d highlights, want 2 (dog-ear, markup, blank and hidden excluded): %+v", len(b.Highlights), b.Highlights)
 	}
 	first, second := b.Highlights[0], b.Highlights[1]
 	if first.ID != "b-1" || second.ID != "b-2" {
@@ -114,6 +121,51 @@ func TestReadBooks(t *testing.T) {
 	}
 	if g := byKey["kobo:"+gone]; g.Title != "Removed Book - Someone" || g.Author != "" {
 		t.Errorf("book with no library row = %q by %q; want the file name", g.Title, g.Author)
+	}
+}
+
+// A Bookmark table from before Type, Color and Hidden existed still reads, and
+// every row in it is a highlight.
+func TestReadBooksOnAnOlderSchema(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "KoboReader.sqlite")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, q := range []string{
+		`CREATE TABLE Bookmark ( BookmarkID TEXT NOT NULL, VolumeID TEXT NOT NULL, ContentID TEXT NOT NULL, StartContainerPath TEXT NOT NULL, StartContainerChildIndex INTEGER NOT NULL, StartOffset INTEGER NOT NULL, EndContainerPath TEXT NOT NULL, EndContainerChildIndex INTEGER NOT NULL, EndOffset INTEGER NOT NULL, Text TEXT, Annotation TEXT, ExtraAnnotationData BLOB, DateCreated TEXT, ChapterProgress REAL NOT NULL DEFAULT 0, PRIMARY KEY (BookmarkID) )`,
+		`CREATE TABLE content ( ContentID TEXT NOT NULL, ContentType TEXT NOT NULL, MimeType TEXT NOT NULL, Title TEXT COLLATE NOCASE, Attribution TEXT COLLATE NOCASE, PRIMARY KEY (ContentID) )`,
+		`insert into Bookmark values ('old-1', '` + libera + `', 'c', 'p', -99, 0, 'p', -99, 5, 'Una frase.', null, null, '2014-03-01T10:00:00.000', 0.5)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	books, err := readBooks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(books) != 1 || len(books[0].Highlights) != 1 {
+		t.Fatalf("books = %+v", books)
+	}
+	if h := books[0].Highlights[0]; h.ID != "old-1" || h.Text != "Una frase." || h.Color != "" {
+		t.Errorf("highlight = %+v; want it read, with no colour to report", h)
+	}
+}
+
+func TestReadBooksSaysWhenItIsNotAKoboDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "other.sqlite")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`create table notes (id integer)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readBooks(path); err == nil || !strings.Contains(err.Error(), "no Bookmark table") {
+		t.Errorf("err = %v; want it to name the missing table", err)
 	}
 }
 

@@ -11,10 +11,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"golang.org/x/term"
 )
@@ -56,8 +58,37 @@ func main() {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "kobo-selfnote:", err)
+		if errors.As(err, &transientError{}) {
+			os.Exit(exitTransient)
+		}
 		os.Exit(1)
 	}
+}
+
+// exitTransient (EX_TEMPFAIL) tells kobo/run.sh that trying again may work.
+// Every other failure is final until something changes.
+const exitTransient = 75
+
+// exitOnInterrupt makes Ctrl-C end the program while a prompt is waiting on
+// the terminal: a blocked read never looks at the context, and a password
+// prompt has echo switched off. The returned func stands it down once the
+// prompts are done and the context can do its job.
+func exitOnInterrupt(ctx context.Context) (standDown func()) {
+	fd := int(os.Stdin.Fd())
+	state, _ := term.GetState(fd) // nil when stdin is not a terminal
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-ctx.Done():
+			if state != nil {
+				term.Restore(fd, state)
+			}
+			fmt.Fprintln(os.Stderr)
+			os.Exit(130)
+		case <-done:
+		}
+	}()
+	return func() { close(done) }
 }
 
 // Config is everything kept between runs.
@@ -123,6 +154,8 @@ func cmdLogin(ctx context.Context, args []string) error {
 		return err
 	}
 	in := bufio.NewReader(os.Stdin)
+	prompting := sync.OnceFunc(exitOnInterrupt(ctx))
+	defer prompting()
 	if *rawURL == "" {
 		if *rawURL, err = prompt(in, "Selfnote address: "); err != nil {
 			return err
@@ -143,6 +176,7 @@ func cmdLogin(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		prompting()
 		host, _ := os.Hostname()
 		if *token, err = login(ctx, baseURL, *email, password, strings.TrimSpace("Kobo highlights "+host)); err != nil {
 			return fmt.Errorf("logging in: %w", err)
@@ -224,7 +258,9 @@ func cmdSync(ctx context.Context, args []string) error {
 }
 
 // syncBooks sends each book in turn. One book failing (its page is in the
-// trash, say) does not stop the others; the error is reported at the end.
+// trash, say) does not stop the others; the error is reported at the end. A
+// failure that is not about the book stops the run, because every book after
+// it would wait out the same timeout to fail the same way.
 func syncBooks(ctx context.Context, c *Client, books []Book, out io.Writer) error {
 	if len(books) == 0 {
 		fmt.Fprintln(out, "No highlights on this Kobo yet.")
@@ -233,7 +269,20 @@ func syncBooks(ctx context.Context, c *Client, books []Book, out io.Writer) erro
 	failed := 0
 	for _, b := range books {
 		applied, skipped, err := c.sendHighlights(ctx, b)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		var apiErr *APIError
 		switch {
+		case err != nil && !errors.As(err, &apiErr):
+			// No answer at all: the network, DNS or TLS.
+			return transientError{fmt.Errorf("could not reach %s: %w", c.BaseURL, err)}
+		case err != nil && apiErr.Status == http.StatusUnauthorized:
+			return fmt.Errorf("%w; run: kobo-selfnote login", err)
+		case err != nil && (apiErr.Status == http.StatusBadGateway ||
+			apiErr.Status == http.StatusServiceUnavailable || apiErr.Status == http.StatusGatewayTimeout):
+			// The proxy answered for an API that is down or restarting.
+			return transientError{fmt.Errorf("%s is not answering: %w", c.BaseURL, err)}
 		case err != nil:
 			failed++
 			fmt.Fprintf(out, "%s: failed: %v\n", displayTitle(b), err)
@@ -241,9 +290,6 @@ func syncBooks(ctx context.Context, c *Client, books []Book, out io.Writer) erro
 			fmt.Fprintf(out, "%s: up to date (%d)\n", displayTitle(b), skipped)
 		default:
 			fmt.Fprintf(out, "%s: %d new, %d already there\n", displayTitle(b), applied, skipped)
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
 		}
 	}
 	if failed > 0 {

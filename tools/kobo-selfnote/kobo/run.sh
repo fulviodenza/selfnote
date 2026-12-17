@@ -8,15 +8,18 @@ LOG=$DIR/sync.log
 exec 9>/tmp/kobo-selfnote.lock
 flock -n 9 || exit 0
 
+# A database copy left in RAM by a run that was killed or slept through.
+rm -rf /tmp/kobo-selfnote-*
+
 {
 	echo "--- $(date '+%Y-%m-%d %H:%M:%S')"
 	# The address arrives a moment before the network is usable, and Nickel can
-	# be mid-write when the database is copied. Either clears up on a retry.
-	tries=0
-	until "$DIR/kobo-selfnote" sync -if-present -config "$DIR/config.json"; do
-		tries=$((tries + 1))
-		[ "$tries" -ge 3 ] && break
-		sleep 10
+	# be mid-write when the database is copied. The sync exits 75 for those and
+	# a retry clears them; any other failure would only fail again.
+	for try in 1 2 3; do
+		[ "$try" -gt 1 ] && sleep 10
+		"$DIR/kobo-selfnote" sync -if-present -config "$DIR/config.json"
+		[ $? -eq 75 ] || break
 	done
 } >>"$LOG" 2>&1
 

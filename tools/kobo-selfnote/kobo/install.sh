@@ -61,7 +61,9 @@ fi
 		put "$config" "$DIR/config.json" 600
 		echo "fi"
 	fi
-	echo "$DIR/kobo-selfnote sync -dry-run >/dev/null"
+	# Proves the build runs on this Kobo and can read its library. 75 is a copy
+	# caught mid-write, which the next sync will not be.
+	echo "$DIR/kobo-selfnote sync -dry-run >/dev/null || [ \$? -eq 75 ]"
 	# Last, so the hook never points at a half-installed sync.
 	put "$here/dhcpcd-hook" "$HOOK" 444
 	echo "[ -s $DIR/config.json ] || echo 'No connection on the Kobo yet: log in there with -config $DIR/config.json'"
