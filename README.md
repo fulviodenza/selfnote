@@ -25,6 +25,9 @@ cleanly across devices and offline sessions, and a block editor
 - **Save from any Claude (MCP)** — an MCP server + skill so Claude in the CLI, Desktop, or
   claude.ai can file a summary of an unrelated conversation into your notes and hand back
   the link. See [`docs/mcp.md`](docs/mcp.md).
+- **Kobo highlights**: passages you highlight in a Kobo's stock reader land on a page per
+  book, over USB or by themselves whenever the Kobo connects to Wi-Fi. See
+  [`tools/kobo-selfnote`](tools/kobo-selfnote/README.md).
 - **Page tree** — nested pages, rename, archive, search.
 - **Sharing** — public read/write share links via short-lived room tokens.
 - **Self-hostable everywhere** — nothing is hardcoded: native apps ask which instance to
@@ -65,6 +68,7 @@ server/migrations/ SQL migrations
 deploy/helm/       Helm chart (services + Ingress + CloudNativePG + MinIO)
 operator/          Go operator: Selfnote CRD + reconciler
 tools/smoketest/   automated end-to-end sync/merge/persistence tests
+tools/kobo-selfnote/ Go client that sends a Kobo's highlights to a page per book
 ```
 
 ## Prerequisites

@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kobo highlights | Selfnote</title>
+  <meta name="description" content="Send the passages you highlight on a Kobo eReader to a page per book in your own Selfnote, over USB or by itself on Wi-Fi." />
+  <link rel="canonical" href="https://selfnote.fulvio.dev/docs/kobo.html" />
+  <meta property="og:title" content="Kobo highlights" />
+  <meta property="og:description" content="Send the passages you highlight on a Kobo eReader to a page per book in your own Selfnote, over USB or by itself on Wi-Fi." />
+  <meta property="og:site_name" content="Selfnote" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://selfnote.fulvio.dev/docs/kobo.html" />
+  <meta property="og:image" content="https://selfnote.fulvio.dev/assets/og.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400..700&family=Inter+Tight:wght@400..700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/site.css" />
+</head>
+<body>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/assets/logo.png" alt="" />Selfnote</a>
+    <nav class="site-nav">
+      <a href="/docs/" aria-current="page">Docs</a>
+      <a href="/use-cases.html" class="hide-sm">Use cases</a>
+      <a href="/resources.html" class="hide-sm">Resources</a>
+      <a href="/articles/" class="hide-sm">Articles</a>
+      <a href="/ereader/" class="hide-sm">eReader</a>
+      <a href="/download.html">Download</a>
+      <a href="https://github.com/fulviodenza/selfnote">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<div class="docs-shell">
+  <div class="wrap">
+    <nav class="docs-nav" aria-label="Documentation">
+      <h4>Getting started</h4>
+      <a href="/docs/">Overview &amp; quick start</a>
+      <a href="/docs/self-hosting.html">Self-hosting</a>
+      <a href="/docs/clients.html">The clients</a>
+      <h4>Guides</h4>
+      <a href="/docs/ai.html">Enabling AI Assist</a>
+      <a href="/docs/mcp.html">Claude &amp; MCP</a>
+      <a href="/docs/kobo.html" aria-current="page">Kobo highlights</a>
+      <h4>Reference</h4>
+      <a href="/docs/architecture.html">Architecture</a>
+      <a href="/docs/roadmap.html">Feature briefs</a>
+    </nav>
+
+    <article class="prose">
+
+      <h1>Kobo highlights</h1>
+      <p class="subtitle">Highlight a passage on your Kobo and find it in your notes. Each
+      book gets a page, each highlight becomes a quote on it, and a note you typed on the
+      Kobo lands under its quote.</p>
+
+      <h2>How it works</h2>
+      <p><a href="https://github.com/fulviodenza/selfnote/tree/main/tools/kobo-selfnote"><code>kobo-selfnote</code></a>
+      is a small command-line client. The Kobo keeps its own reader, so store books keep
+      working; the client reads the highlights out of the Kobo's library database and sends
+      them to your instance. It runs in two places, built from the same source:</p>
+      <ul>
+        <li><strong>On your computer</strong>, with the Kobo plugged in over USB.</li>
+        <li><strong>On the Kobo itself</strong>, started each time the Kobo connects to
+        Wi-Fi. No cable, no computer.</li>
+      </ul>
+      <p>Your server remembers which highlights it has already written, so every sync sends
+      everything and only what is new lands on the page. The client stores nothing but an
+      access token, and it never writes to the Kobo's library: it reads a copy.</p>
+
+      <h2>1. Build it and connect</h2>
+      <p>You need Go 1.27 or newer.</p>
+<pre><code>git clone https://github.com/fulviodenza/selfnote && cd selfnote/tools/kobo-selfnote
+make build
+./bin/kobo-selfnote login</code></pre>
+      <p><code>login</code> asks for your Selfnote address (e.g.
+      <code>notes.example.com</code>), email and password, and keeps only a personal access
+      token named after the computer. The password is not stored. To use a token you minted
+      yourself under <strong>Connections</strong> in the web app, run
+      <code>login -token snp_...</code> instead. Revoke either from the same screen.</p>
+
+      <h2>2. Sync over USB</h2>
+      <p>Plug the Kobo in and tap <strong>Connect</strong> on its screen.</p>
+<pre><code>./bin/kobo-selfnote sync -dry-run    # what would be sent
+./bin/kobo-selfnote sync</code></pre>
+      <p>On macOS, <code>./bin/kobo-selfnote install-agent</code> sets up a background agent
+      that runs the sync whenever the Kobo is plugged in.
+      <code>uninstall-agent</code> removes it.</p>
+
+      <h2>3. Sync by itself on Wi-Fi</h2>
+      <p>This puts the client on the Kobo. It needs SSH access to the device, which recent
+      Kobo firmware has built in but switched off.</p>
+      <ol class="steps">
+        <li>With the Kobo plugged in, rename <code>.kobo/ssh-disabled</code> to
+        <code>ssh-enabled</code>. Eject the Kobo and restart it.</li>
+        <li>Connect the Kobo to Wi-Fi and find its address under
+        <strong>Settings</strong>, <strong>Device information</strong>. Run
+        <code>ssh root@&lt;address&gt;</code>; the first login asks you to set a root
+        password.</li>
+        <li>In that shell, add your computer's public key. <code>ssh-copy-id</code> does
+        not work against the Kobo's SSH server.
+<pre><code>mkdir -p ~/.ssh &amp;&amp; chmod 700 ~/.ssh
+echo 'ssh-ed25519 AAAA... you@computer' &gt;&gt; ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys</code></pre></li>
+        <li>Back on your computer, install:
+<pre><code>make kobo-install KOBO=192.168.1.42</code></pre></li>
+      </ol>
+      <p>Keep the Kobo awake while this runs; it drops Wi-Fi when idle. From then on, every
+      time the Kobo gets a Wi-Fi address it sends whatever your Selfnote does not have yet.
+      <code>make kobo-uninstall KOBO=...</code> takes it all off again.</p>
+
+      <div class="callout"><p>Between switching SSH on and setting the root password, anyone
+      on your network can log in to the Kobo as root without one. Do steps 1 and 2 in one
+      sitting. The install copies your access token onto the Kobo's system partition, which
+      is not the part a computer sees over USB.</p></div>
+
+      <h3>When highlights go out</h3>
+      <p>A Kobo only turns Wi-Fi on when something asks for it. A highlight is sent the next
+      time it connects: when you tap <strong>Sync</strong>, open the store, or wake it with
+      Wi-Fi on. It is not sent the moment you make it.</p>
+
+      <h3>After a firmware update</h3>
+      <p>An update can remove the Wi-Fi hook. If syncing stops, run
+      <code>make kobo-install</code> again. The on-device install has been checked on one
+      Kobo running firmware 4.46.23852; the
+      <a href="https://github.com/fulviodenza/selfnote/tree/main/tools/kobo-selfnote">README</a>
+      lists exactly what it puts on the device.</p>
+
+      <h2>What it does not do</h2>
+      <ul>
+        <li>Editing a highlight's note on the Kobo after it has synced does not update the
+        page. Your server writes each highlight once.</li>
+        <li>Deleting a highlight on the Kobo does not remove its quote from the page.</li>
+        <li>Dog-ears and stylus markup are skipped.</li>
+        <li>A book you copied onto the Kobo yourself is known by its file path. Rename or
+        move the file and the Kobo treats it as a new book, which gets a new page.</li>
+      </ul>
+
+    </article>
+  </div>
+</div>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <span>Selfnote</span>
+    <a href="/docs/">Documentation</a>
+    <a href="/articles/">Articles</a>
+    <a href="/notion-alternative.html">Notion alternative</a>
+    <a href="/support.html">Support</a>
+    <a href="/privacy.html">Privacy</a>
+    <a href="/use-cases.html">Use cases</a>
+    <a href="/resources.html">Resources</a>
+    <span class="spacer"></span>
+    <a href="https://github.com/fulviodenza/selfnote">Source on GitHub</a>
+    <a href="https://github.com/fulviodenza/selfnote/blob/main/LICENSE">License</a>
+  </div>
+</footer>
+
+</body>
+</html>

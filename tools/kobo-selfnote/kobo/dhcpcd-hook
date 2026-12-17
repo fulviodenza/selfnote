@@ -1,0 +1,11 @@
+# Installed as /libexec/dhcpcd-hooks/90-kobo-selfnote. dhcpcd-run-hooks sources
+# every file in that directory on each DHCP event, the way it does Kobo's own
+# 50-ntpdate, so this runs the moment Wi-Fi has an address. It must not exit or
+# block: the sync is handed off in its own session and dhcpcd carries on.
+case "${reason}" in
+	BOUND|REBIND|REBOOT|RENEW|STATIC)
+		if [ -x /usr/local/kobo-selfnote/run.sh ]; then
+			setsid /usr/local/kobo-selfnote/run.sh </dev/null >/dev/null 2>&1 &
+		fi
+		;;
+esac

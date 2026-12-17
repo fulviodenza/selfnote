@@ -32,6 +32,9 @@
 - The API runs sqlx migrations from server/migrations on boot.
 - Typechecks: `pnpm typecheck` in apps/web and packages/editor, `npx tsc --noEmit` in
   apps/mobile and tools/mcp-server, `cargo build -p selfnote-api` for the server.
+- tools/kobo-selfnote is a Go module of its own (Kobo highlights to the ingest endpoint),
+  in neither workspace and in no image. `make test` there; no CI job runs it. Its user
+  guide is apps/website/docs/kobo.html, so change both together.
 - apps/mobile/src/editor/editorHtml.ts is one big template literal holding a whole JS
   program, so tsc cannot see a syntax error inside it, and an unescaped backtick in a
   comment truncates the document silently. After touching it, run
