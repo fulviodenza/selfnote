@@ -14,30 +14,33 @@
   <meta property="og:site_name" content="Selfnote" />
   <meta property="og:type" content="website" />
   <link rel="icon" type="image/png" href="/assets/favicon.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400..700&family=Inter+Tight:wght@400..700&display=swap" rel="stylesheet" />
+  <link rel="preload" href="/assets/fonts/newsreader-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/newsreader-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-tight-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-tight-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/assets/site.css" />
+  <script src="/assets/site.js" defer></script>
 </head>
 <body>
 
+<a class="skip" href="#main">Skip to content</a>
 <header class="site-head">
   <div class="wrap">
-    <a class="brand" href="/"><img src="/assets/logo.png" alt="" />Selfnote</a>
-    <nav class="site-nav">
+    <a class="brand" href="/"><img src="/assets/logo.png" alt="" width="32" height="32" />Selfnote</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu"><svg class="icon-open" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" /></svg><svg class="icon-close" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg></button>
+    <nav class="site-nav" id="site-nav" aria-label="Main">
       <a href="/docs/">Docs</a>
-      <a href="/use-cases.html" class="hide-sm">Use cases</a>
-      <a href="/resources.html" class="hide-sm">Resources</a>
-      <a href="/articles/" class="hide-sm">Articles</a>
-      <a href="/ereader/" class="hide-sm">eReader</a>
-      <a href="/download.html">Download</a>
+      <a href="/use-cases.html">Use cases</a>
+      <a href="/articles/">Articles</a>
+      <a href="/ereader/">eReader</a>
       <a href="https://github.com/fulviodenza/selfnote">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="/download.html">Download</a>
     </nav>
   </div>
 </header>
 
-<div class="docs-shell">
-  <div class="wrap" style="display:block">
+<div class="docs-shell" id="main">
+  <div class="wrap single">
     <article class="prose">
       <h1>Selfnote privacy policy</h1>
       <p class="subtitle">Last updated 10 October 2026. In one line: the developer of Selfnote collects nothing about you, and the only place your notes are ever sent is the server you connect the app to.</p>
@@ -169,16 +172,46 @@
 </div>
 
 <footer class="site-foot">
-  <div class="wrap">
-    <span>Selfnote</span>
-    <a href="/docs/">Documentation</a>
-    <a href="/articles/">Articles</a>
-    <a href="/notion-alternative.html">Notion alternative</a>
-    <a href="/support.html">Support</a>
-    <a href="/privacy.html">Privacy</a>
-    <span class="spacer"></span>
-    <a href="https://github.com/fulviodenza/selfnote">Source on GitHub</a>
-    <a href="https://github.com/fulviodenza/selfnote/blob/main/LICENSE">License</a>
+  <div class="wrap foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="/"><img src="/assets/logo.png" alt="" width="32" height="32" loading="lazy" />Selfnote</a>
+      <p>Notes on your own server. Free and open source under the AGPL.</p>
+    </div>
+    <nav class="foot-col" aria-label="Product">
+      <p class="foot-title">Product</p>
+      <ul>
+        <li><a href="/download.html">Download</a></li>
+        <li><a href="/docs/self-hosting.html">Self-hosting</a></li>
+        <li><a href="/docs/">Documentation</a></li>
+        <li><a href="/ereader/">eReader</a></li>
+      </ul>
+    </nav>
+    <nav class="foot-col" aria-label="Learn">
+      <p class="foot-title">Learn</p>
+      <ul>
+        <li><a href="/articles/">Articles</a></li>
+        <li><a href="/use-cases.html">Use cases</a></li>
+        <li><a href="/resources.html">Resources</a></li>
+        <li><a href="/notion-alternative.html">Notion alternative</a></li>
+      </ul>
+    </nav>
+    <nav class="foot-col" aria-label="Help">
+      <p class="foot-title">Help</p>
+      <ul>
+        <li><a href="/support.html">Support</a></li>
+        <li><a href="/privacy.html">Privacy</a></li>
+        <li><a href="/ereader/support.html">eReader support</a></li>
+        <li><a href="/ereader/privacy.html">eReader privacy</a></li>
+      </ul>
+    </nav>
+    <nav class="foot-col" aria-label="Source">
+      <p class="foot-title">Source</p>
+      <ul>
+        <li><a href="https://github.com/fulviodenza/selfnote">Source on GitHub</a></li>
+        <li><a href="https://github.com/fulviodenza/selfnote/tree/main/apps/ereader">eReader source</a></li>
+        <li><a href="https://github.com/fulviodenza/selfnote/blob/main/LICENSE">License</a></li>
+      </ul>
+    </nav>
   </div>
 </footer>
 

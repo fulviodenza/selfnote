@@ -17,29 +17,32 @@
   {"@context":"https://schema.org","@graph":[{"@type":"SoftwareApplication","name":"Selfnote","url":"https://selfnote.fulvio.dev/","applicationCategory":"BusinessApplication","operatingSystem":"Web, macOS, Linux, Windows, Android, iOS","description":"A self-hosted, open source Notion alternative with real-time collaboration that works offline, tasks, links and optional AI.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://www.gnu.org/licenses/agpl-3.0.html","sameAs":["https://github.com/fulviodenza/selfnote"]},{"@type":"WebSite","name":"Selfnote","url":"https://selfnote.fulvio.dev/"}]}
   </script>
   <link rel="icon" type="image/png" href="/assets/favicon.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400..700;8..60,400..700&family=Inter+Tight:wght@400..700&display=swap" rel="stylesheet" />
+  <link rel="preload" href="/assets/fonts/newsreader-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/newsreader-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-tight-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-tight-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/assets/site.css" />
+  <script src="/assets/site.js" defer></script>
 </head>
 <body>
 
+<a class="skip" href="#main">Skip to content</a>
 <header class="site-head">
   <div class="wrap">
-    <a class="brand" href="/"><img src="/assets/logo.png" alt="" />Selfnote</a>
-    <nav class="site-nav">
+    <a class="brand" href="/"><img src="/assets/logo.png" alt="" width="32" height="32" />Selfnote</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu"><svg class="icon-open" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" /></svg><svg class="icon-close" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg></button>
+    <nav class="site-nav" id="site-nav" aria-label="Main">
       <a href="/docs/">Docs</a>
-      <a href="/use-cases.html" class="hide-sm">Use cases</a>
-      <a href="/resources.html" class="hide-sm">Resources</a>
-      <a href="/articles/" class="hide-sm">Articles</a>
-      <a href="/ereader/" class="hide-sm">eReader</a>
-      <a href="/download.html">Download</a>
+      <a href="/use-cases.html">Use cases</a>
+      <a href="/articles/">Articles</a>
+      <a href="/ereader/">eReader</a>
       <a href="https://github.com/fulviodenza/selfnote">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="/download.html">Download</a>
     </nav>
   </div>
 </header>
 
-<main>
+<main id="main">
   <section class="hero">
     <div class="wrap">
       <div>
@@ -49,11 +52,11 @@
         It lives on your own server, so your thinking stays yours, on web, desktop,
         and mobile. A <a href="/notion-alternative.html">self-hosted, open source Notion
         alternative</a>, in one sentence.</p>
-        <div class="hero-actions">
-          <a class="btn btn-terra" href="/download.html">Download for Android</a>
-          <a class="btn btn-quiet" href="/docs/self-hosting.html">Set up your server</a>
+        <div class="actions">
+          <a class="btn btn-primary" href="/download.html">Download for Android</a>
+          <a class="btn btn-secondary" href="/docs/self-hosting.html">Set up your server</a>
         </div>
-        <p class="hero-note-under">Free and open source · web, desktop, and mobile · your notes never leave your server</p>
+        <p class="meta-line">Free and open source · web, desktop, and mobile · your notes never leave your server</p>
       </div>
 
       <figure class="mock-note" role="img" aria-label="A Selfnote document being edited by two people at once, one of them offline">
@@ -164,10 +167,10 @@
         saves what you highlight, and gives you blank pages inside the book for working
         problems with Apple Pencil. Your books stay on the device. If you run Selfnote, each
         book can send its highlights to a page of its own.</p>
-        <div class="hero-actions">
-          <a class="btn btn-quiet" href="/ereader/">Meet the eReader</a>
+        <div class="actions">
+          <a class="btn btn-secondary" href="/ereader/">Meet the eReader</a>
         </div>
-        <p class="hero-note-under">Coming to the App Store · no account · works without a server</p>
+        <p class="meta-line">Coming to the App Store · no account · works without a server</p>
       </div>
       <figure class="device-shot">
         <img src="/assets/ereader/ipad-03-note-page.jpg" width="900" height="1200" loading="lazy"
@@ -181,8 +184,8 @@
       <h2>Take your notes back.</h2>
       <p>Install the app, connect it to your server, and start writing. The apps are free,
       the notes are yours, and they're seen only by the people you choose to share with.</p>
-      <div class="hero-actions">
-        <a class="btn btn-quiet" href="https://github.com/fulviodenza/selfnote/releases/download/v0.1.0/selfnote-0.1.0.apk">Get the Android APK</a>
+      <div class="actions">
+        <a class="btn btn-secondary" href="https://github.com/fulviodenza/selfnote/releases/download/v0.1.0/selfnote-0.1.0.apk">Get the Android APK</a>
         <a class="btn btn-ghost" href="/docs/self-hosting.html">Read the self-hosting guide</a>
       </div>
     </div>
@@ -190,18 +193,46 @@
 </main>
 
 <footer class="site-foot">
-  <div class="wrap">
-    <span>Selfnote</span>
-    <a href="/docs/">Documentation</a>
-    <a href="/articles/">Articles</a>
-    <a href="/notion-alternative.html">Notion alternative</a>
-    <a href="/support.html">Support</a>
-    <a href="/privacy.html">Privacy</a>
-    <a href="/use-cases.html">Use cases</a>
-    <a href="/resources.html">Resources</a>
-    <span class="spacer"></span>
-    <a href="https://github.com/fulviodenza/selfnote">Source on GitHub</a>
-    <a href="https://github.com/fulviodenza/selfnote/blob/main/LICENSE">License</a>
+  <div class="wrap foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="/"><img src="/assets/logo.png" alt="" width="32" height="32" loading="lazy" />Selfnote</a>
+      <p>Notes on your own server. Free and open source under the AGPL.</p>
+    </div>
+    <nav class="foot-col" aria-label="Product">
+      <p class="foot-title">Product</p>
+      <ul>
+        <li><a href="/download.html">Download</a></li>
+        <li><a href="/docs/self-hosting.html">Self-hosting</a></li>
+        <li><a href="/docs/">Documentation</a></li>
+        <li><a href="/ereader/">eReader</a></li>
+      </ul>
+    </nav>
+    <nav class="foot-col" aria-label="Learn">
+      <p class="foot-title">Learn</p>
+      <ul>
+        <li><a href="/articles/">Articles</a></li>
+        <li><a href="/use-cases.html">Use cases</a></li>
+        <li><a href="/resources.html">Resources</a></li>
+        <li><a href="/notion-alternative.html">Notion alternative</a></li>
+      </ul>
+    </nav>
+    <nav class="foot-col" aria-label="Help">
+      <p class="foot-title">Help</p>
+      <ul>
+        <li><a href="/support.html">Support</a></li>
+        <li><a href="/privacy.html">Privacy</a></li>
+        <li><a href="/ereader/support.html">eReader support</a></li>
+        <li><a href="/ereader/privacy.html">eReader privacy</a></li>
+      </ul>
+    </nav>
+    <nav class="foot-col" aria-label="Source">
+      <p class="foot-title">Source</p>
+      <ul>
+        <li><a href="https://github.com/fulviodenza/selfnote">Source on GitHub</a></li>
+        <li><a href="https://github.com/fulviodenza/selfnote/tree/main/apps/ereader">eReader source</a></li>
+        <li><a href="https://github.com/fulviodenza/selfnote/blob/main/LICENSE">License</a></li>
+      </ul>
+    </nav>
   </div>
 </footer>
 
