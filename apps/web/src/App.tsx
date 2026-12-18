@@ -29,7 +29,7 @@ import {
 import { AssistPanel, type AiEditor } from "./AssistPanel";
 import { HistoryPanel } from "./components/history/HistoryPanel";
 import { NoteAiActions, type ActionEditor } from "./NoteAiActions";
-import { BulkLabelButton, LabelBar, LABELS_CHANGED_EVENT } from "./LabelBar";
+import { LabelBar, LABELS_CHANGED_EVENT } from "./LabelBar";
 import { SearchModal, FILTER_LABEL_EVENT } from "./SearchModal";
 import type { Label } from "./api";
 
@@ -39,12 +39,11 @@ import { AiProposalBanner, AiDiffPreview } from "./AiProposals";
 import { BacklinksPanel } from "./BacklinksPanel";
 import { GraphView } from "./GraphView";
 import { importObsidianVault, type ImportProgress } from "./obsidian";
-import { ConnectionsModal } from "./Connections";
 import { TaskView } from "./TaskView";
 import { countEditedMath, findLiteralMathEdits } from "@selfnote/editor";
-import { MakeTaskButton, TaskControls } from "./TaskControls";
+import { TaskControls } from "./TaskControls";
 import { PresenceChips } from "./Presence";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 import type { Task } from "./api";
 import { computeMove, descendantIds, type DropPlacement } from "@selfnote/core";
 import tokens from "@selfnote/core/tokens.json";
@@ -63,8 +62,33 @@ import {
   chosenServer,
   forgetServer,
 } from "./server";
-import { closeDesktopWindow, isDesktop } from "./desktop";
-import { MOD, ToastHost, errorMessage, toast, useEscape, useMediaQuery } from "./ui";
+import { closeDesktopWindow, isDesktop, setDesktopTitle } from "./desktop";
+import { SettingsDialog, type SettingsSection, type ThemeChoice } from "./Settings";
+import {
+  Button,
+  Chip,
+  EmptyState,
+  ErrorState,
+  Field,
+  HeaderBar,
+  IconButton,
+  Input,
+  ListRow,
+  MOD,
+  Menu,
+  MenuItem,
+  Popover,
+  SkeletonRows,
+  ToastHost,
+  ViewTitle,
+  cls,
+  errorMessage,
+  toast,
+  useAnchor,
+  useEscape,
+  useMediaQuery,
+  type PopoverAnchor,
+} from "./ui";
 
 // Derived from the page origin in the browser; absolute when a server is configured.
 const SYNC_URL = syncUrl();
@@ -103,16 +127,23 @@ function useTheme() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
-  const toggle = () => {
-    const next = theme === "light" ? "dark" : "light";
-    setChosen(next);
+  // Settings > Appearance: System clears the stored choice.
+  const setChoice = (c: ThemeChoice) => {
+    setChosen(c === "system" ? null : c);
     try {
-      localStorage.setItem(THEME_CHOICE_KEY, next);
+      if (c === "system") {
+        localStorage.removeItem(THEME_CHOICE_KEY);
+        localStorage.removeItem("selfnote_theme");
+      } else {
+        localStorage.setItem(THEME_CHOICE_KEY, c);
+      }
     } catch {
       /* storage unavailable: keep in-memory only */
     }
   };
-  return { theme, toggle };
+  const toggle = () => setChoice(theme === "light" ? "dark" : "light");
+  const choice: ThemeChoice = chosen ?? "system";
+  return { theme, toggle, choice, setChoice };
 }
 
 export function App() {
@@ -127,7 +158,8 @@ function WebOnboarding() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const connect = async () => {
+  const connect = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!url.trim() || busy) return;
     setBusy(true);
     setError(null);
@@ -144,22 +176,26 @@ function WebOnboarding() {
 
   return (
     <div className="auth-wrap">
-      <div className="auth-card">
-        <div className="auth-brand">selfnote</div>
-        <div className="auth-sub">Connect to your Selfnote server to get started.</div>
-        <input
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="selfnote.example.com"
-          onKeyDown={(e) => e.key === "Enter" && connect()}
-          autoFocus
-        />
-        {error && <div className="auth-err">{error}</div>}
-        <button className="btn btn-primary btn-lg auth-submit" disabled={busy} onClick={connect}>
+      <form className="auth-card" onSubmit={connect}>
+        <div className="auth-head">
+          <div className="auth-brand">selfnote</div>
+          <div className="auth-sub">Connect to your Selfnote server to get started.</div>
+        </div>
+        <Field label="Server address" htmlFor="onboard-url" error={error}>
+          <Input
+            id="onboard-url"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="selfnote.example.com"
+            aria-invalid={!!error}
+            autoFocus
+          />
+        </Field>
+        <Button variant="primary" size="lg" type="submit" className="auth-submit" disabled={busy}>
           {busy ? "Connecting…" : "Connect"}
-        </button>
-        <div className="auth-switch">We add /api and /ws automatically, and default to https.</div>
-      </div>
+        </Button>
+        <div className="auth-server">We add /api and /ws automatically, and default to https.</div>
+      </form>
     </div>
   );
 }
@@ -168,7 +204,7 @@ function WebOnboarding() {
 
 function AppRoot() {
   const user = useMemo(randomUser, []);
-  const { theme, toggle: toggleTheme } = useTheme();
+  const { theme, toggle: toggleTheme, choice: themeChoice, setChoice: setThemeChoice } = useTheme();
 
   const [booting, setBooting] = useState(true);
   const [authed, setAuthed] = useState(false);
@@ -199,8 +235,8 @@ function AppRoot() {
     "editor" | "tasks" | "graph" | "assets" | "archive" | "trash"
   >("editor");
   const [error, setError] = useState<string | null>(null);
-  // Import-vault modal (hosts the picker trigger + the AI bulk-label action).
-  const [showImport, setShowImport] = useState(false);
+  // The Settings dialog and the section it opens on.
+  const [settings, setSettings] = useState<SettingsSection | null>(null);
   // Labels are hidden until asked for: the chips are the one thing in the UI
   // that is not ink on paper, and most pages do not need them in view. The
   // choice is per device, like the theme.
@@ -426,6 +462,7 @@ function AppRoot() {
   const archive = (id: string) => shelve(id, "archived");
   const trash = (id: string) => shelve(id, "trashed");
   const logout = () => {
+    setSettings(null);
     api.logout();
     setAuthed(false);
     setDocs([]);
@@ -463,6 +500,31 @@ function AppRoot() {
 
   const activeDoc = docs.find((d) => d.id === activeId) ?? null;
   const childPages = docs.filter((d) => d.parent_id === activeId);
+  // The open page's parent chain, root first, for the header bar breadcrumb.
+  const crumbs = useMemo(() => {
+    const byId = new Map(docs.map((d) => [d.id, d]));
+    const chain: Document[] = [];
+    const seen = new Set<string>();
+    let cur = activeDoc?.parent_id ? byId.get(activeDoc.parent_id) : undefined;
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      chain.unshift(cur);
+      cur = cur.parent_id ? byId.get(cur.parent_id) : undefined;
+    }
+    return chain;
+  }, [docs, activeDoc]);
+
+  // W12: the desktop window title follows the page or view ("Weekly plan -
+  // Selfnote"). A no-op in the browser, whose tab title stays as it was.
+  const windowTitle =
+    view === "editor"
+      ? activeDoc
+        ? activeDoc.title || "Untitled"
+        : null
+      : VIEW_NAMES[view];
+  useEffect(() => {
+    setDesktopTitle(authed && windowTitle ? `${windowTitle} - Selfnote` : "Selfnote");
+  }, [windowTitle, authed]);
 
   // Ctrl/Cmd+K search palette.
   const [showSearch, setShowSearch] = useState(false);
@@ -581,10 +643,8 @@ function AppRoot() {
         activeId={activeId}
         workspaceId={workspaceId}
         view={view}
-        theme={theme}
         labelsShown={labelsShown}
         onToggleLabels={() => setLabelsShown((v) => !v)}
-        onToggleTheme={toggleTheme}
         onOpen={openDoc}
         onOpenView={openView}
         onCreate={createPage}
@@ -592,23 +652,26 @@ function AppRoot() {
         onArchive={archive}
         onTrash={trash}
         onMove={(id, patch) => void movePage(id, patch)}
-        onLogout={logout}
-        onOpenImport={() => {
-          // The import progress overlay sits under the drawer; get it out of the way.
-          setDrawerOpen(false);
-          setShowImport(true);
-        }}
         onOpenSearch={() => setShowSearch(true)}
+        onOpenSettings={() => {
+          // The dialog opens over the page, so the drawer gets out of the way.
+          setDrawerOpen(false);
+          setSettings("account");
+        }}
       />
-      {showImport && workspaceId && (
-        <ImportVaultModal
+      {settings && (
+        <SettingsDialog
+          initial={settings}
+          onClose={() => setSettings(null)}
           workspaceId={workspaceId}
+          themeChoice={themeChoice}
+          onThemeChoice={setThemeChoice}
           labelsShown={labelsShown}
+          onLogout={logout}
           onPickVault={() => {
-            setShowImport(false);
+            setSettings(null);
             fileInputRef.current?.click();
           }}
-          onClose={() => setShowImport(false)}
         />
       )}
       {showSearch && workspaceId && (
@@ -629,14 +692,9 @@ function AppRoot() {
           sidebarToggle={!sidebarShown || narrow ? toggleSidebar : undefined}
         />
         {view === "graph" && workspaceId ? (
-          <GraphView
-            workspaceId={workspaceId}
-            activeId={activeId}
-            onOpen={openDoc}
-            onClose={() => setView("editor")}
-          />
+          <GraphView workspaceId={workspaceId} activeId={activeId} onOpen={openDoc} />
         ) : view === "tasks" && workspaceId ? (
-          <TaskView workspaceId={workspaceId} onOpen={openDoc} />
+          <TaskView workspaceId={workspaceId} onOpen={openDoc} onNewPage={() => createPage(null)} />
         ) : view === "assets" && workspaceId ? (
           <AssetsView workspaceId={workspaceId} onOpenPage={openDoc} />
         ) : (view === "archive" || view === "trash") && workspaceId ? (
@@ -650,6 +708,8 @@ function AppRoot() {
           <EditorPane
             key={activeId}
             doc={activeDoc}
+            crumbs={crumbs}
+            onRename={rename}
             user={user}
             theme={theme}
             labelsShown={labelsShown}
@@ -660,11 +720,24 @@ function AppRoot() {
             onFocused={() => setFocusDocId(null)}
           />
         ) : (
-          <div className="empty">
-            <p>No page open.</p>
-            <button onClick={() => createPage(null)}>
-              {docs.length === 0 ? "Create your first page" : "New page"}
-            </button>
+          <div className="view">
+            <HeaderBar>
+              <ViewTitle>Pages</ViewTitle>
+            </HeaderBar>
+            <div className="view-body">
+              <div className="view-scroll">
+                <div className="column doc">
+                  <EmptyState
+                    title={docs.length === 0 ? "Nothing here yet. Start with a page." : "No page open."}
+                    action={{
+                      label: docs.length === 0 ? "Create your first page" : "New page",
+                      icon: "plus",
+                      onClick: () => createPage(null),
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         )}
       </main>
@@ -687,22 +760,37 @@ function LoginScreen({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  // Each error sits under the field it is about (W11).
+  const [errs, setErrs] = useState<{ email?: string; password?: string }>({});
   const server = chosenServer();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // The form is noValidate so errors show under their own field, which also
+    // switches off the browser's checks. They are made here instead.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setErrs({ email: "Enter a valid email address." });
+      return;
+    }
+    if (!password) {
+      setErrs({ password: "Enter your password." });
+      return;
+    }
+    if (mode === "register" && password.length < 8) {
+      setErrs({ password: "Use at least 8 characters." });
+      return;
+    }
     setBusy(true);
-    setErr(null);
+    setErrs({});
     try {
       if (mode === "register") await api.register(email.trim(), password);
       else await api.login(email.trim(), password);
       await onDone();
     } catch {
-      setErr(
+      setErrs(
         mode === "register"
-          ? "Couldn’t create the account (email may be taken, or password under 8 chars)."
-          : "Invalid email or password.",
+          ? { email: "Couldn’t create the account. This email may already be in use." }
+          : { password: "That email and password don’t match." },
       );
       setBusy(false);
     }
@@ -710,33 +798,43 @@ function LoginScreen({
 
   return (
     <div className="auth-wrap">
-      <button className="auth-theme icon-btn" onClick={onToggleTheme} aria-label="Toggle theme">
-        <Icon name={theme === "light" ? "moon" : "sun"} size={18} />
-      </button>
-      <form className="auth-card" onSubmit={submit}>
-        <div className="auth-brand">selfnote</div>
-        <div className="auth-sub">{mode === "login" ? "Welcome back" : "Create your account"}</div>
-        <input
-          type="email"
-          placeholder="you@example.com"
-          aria-label="Email"
-          autoFocus
-          value={email}
-          autoComplete="email"
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <input
-          type="password"
-          placeholder="Password (min 8 characters)"
-          aria-label="Password"
-          value={password}
-          autoComplete={mode === "login" ? "current-password" : "new-password"}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-        {err && <div className="auth-err">{err}</div>}
-        <button className="btn btn-primary btn-lg auth-submit" type="submit" disabled={busy}>
+      <IconButton
+        className="auth-theme"
+        icon={theme === "light" ? "moon" : "sun"}
+        label={theme === "light" ? "Switch to dark" : "Switch to light"}
+        onClick={onToggleTheme}
+      />
+      <form className="auth-card" onSubmit={submit} noValidate>
+        <div className="auth-head">
+          <div className="auth-brand">selfnote</div>
+          <div className="auth-sub">{mode === "login" ? "Welcome back" : "Create your account"}</div>
+        </div>
+        <Field label="Email" htmlFor="auth-email" error={errs.email}>
+          <Input
+            id="auth-email"
+            type="email"
+            placeholder="you@example.com"
+            autoFocus
+            value={email}
+            autoComplete="email"
+            aria-invalid={!!errs.email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+        </Field>
+        <Field label="Password" htmlFor="auth-password" error={errs.password}>
+          <Input
+            id="auth-password"
+            type="password"
+            placeholder={mode === "register" ? "At least 8 characters" : undefined}
+            value={password}
+            autoComplete={mode === "login" ? "current-password" : "new-password"}
+            aria-invalid={!!errs.password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </Field>
+        <Button variant="primary" size="lg" type="submit" className="auth-submit" disabled={busy}>
           {busy
             ? mode === "login"
               ? "Logging in…"
@@ -744,14 +842,14 @@ function LoginScreen({
             : mode === "login"
               ? "Log in"
               : "Create account"}
-        </button>
+        </Button>
         <div className="auth-switch">
           {mode === "login" ? "No account?" : "Already have an account?"}{" "}
           <button
             type="button"
             className="link-btn"
             onClick={() => {
-              setErr(null);
+              setErrs({});
               setMode(mode === "login" ? "register" : "login");
             }}
           >
@@ -761,8 +859,8 @@ function LoginScreen({
         {server && (
           // Desktop picked a server at onboarding; without this there is no way
           // to point the app somewhere else short of clearing its storage.
-          <div className="auth-switch auth-server">
-            {server.replace(/^https?:\/\//, "")}{" "}
+          <div className="auth-server">
+            <span>{server.replace(/^https?:\/\//, "")}</span>
             <button
               type="button"
               className="link-btn"
@@ -783,9 +881,10 @@ function LoginScreen({
 /* ============================= tab strip ============================= */
 
 /**
- * Browser-style tabs over the main pane: one tab per open page. The active tab
- * "connects" to the editor surface below (same background, open bottom edge).
- * Middle-click closes, like a browser. Hidden while nothing is open.
+ * Browser-style tabs over the main pane, one per open page, on the desk
+ * plane. The tab of the page being shown joins the page plane below; while a
+ * view (Tasks, Graph, ...) is showing no tab is lit, since the view is where
+ * you are (F5). Middle-click closes, like a browser.
  */
 function TabStrip({
   tabs,
@@ -798,50 +897,52 @@ function TabStrip({
 }: {
   tabs: string[];
   docs: Document[];
-  /** null when a non-editor view (tasks/graph) fills the pane — no tab lit. */
+  /** null when a view fills the pane: no tab lit. */
   activeId: string | null;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onNew: () => void;
   /**
    * Set while the sidebar is not docked (hidden, or a closed drawer on a
-   * narrow window). The strip then always renders, even with no tabs, because
-   * this button is the way back to the page tree.
+   * narrow window). This button is then the way back to the page tree.
    */
   sidebarToggle?: () => void;
 }) {
   const byId = useMemo(() => new Map(docs.map((d) => [d.id, d])), [docs]);
   const open = tabs.filter((id) => byId.has(id));
-  if (open.length === 0 && !sidebarToggle) return null;
 
   return (
     <div className="tabstrip">
       {sidebarToggle && (
-        <button
-          className="tab-new tab-sidebar"
+        <IconButton
+          icon="panel-left"
+          label="Show sidebar"
           title={`Show sidebar (${MOD}\\)`}
-          aria-label="Show sidebar"
           onClick={sidebarToggle}
-        >
-          <Icon name="panel-left" size={16} />
-        </button>
+        />
       )}
-      <div className="tabstrip-scroll" role="tablist">
+      <div className="tabstrip-scroll" role="tablist" aria-label="Open pages">
         {open.map((id) => {
           const active = id === activeId;
+          const d = byId.get(id);
           return (
             <div
               key={id}
               role="tab"
+              tabIndex={0}
               aria-selected={active}
               className={active ? "tab active" : "tab"}
-              title={byId.get(id)?.title || "Untitled"}
+              title={d?.title || "Untitled"}
               onClick={() => onSelect(id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && e.target === e.currentTarget) onSelect(id);
+              }}
               onAuxClick={(e) => {
                 if (e.button === 1) onClose(id);
               }}
             >
-              <span className="tab-title">{byId.get(id)?.title || "Untitled"}</span>
+              {d?.icon && <span className="tab-icon">{d.icon}</span>}
+              <span className="tab-title">{d?.title || "Untitled"}</span>
               <button
                 className="tab-close"
                 aria-label="Close tab"
@@ -853,15 +954,13 @@ function TabStrip({
                   onClose(id);
                 }}
               >
-                <Icon name="x" size={13} />
+                <Icon name="x" size={12} />
               </button>
             </div>
           );
         })}
       </div>
-      <button className="tab-new" title="New page" onClick={onNew}>
-        <Icon name="plus" size={15} />
-      </button>
+      <IconButton icon="plus" label="New page" onClick={onNew} />
     </div>
   );
 }
@@ -955,7 +1054,7 @@ function FilePreviewModal({
   );
 }
 
-/** The workspace's uploaded files (System → Assets). Click to preview. */
+/** The workspace's uploaded files (Library > Assets). Click to preview. */
 function AssetsView({
   workspaceId,
   onOpenPage,
@@ -969,8 +1068,9 @@ function AssetsView({
   // Two-step delete: first click arms the row, the second deletes for good.
   const [armed, setArmed] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     let alive = true;
+    setErr(null);
     api
       .listFiles(workspaceId)
       .then((a) => alive && setAssets(a))
@@ -979,72 +1079,80 @@ function AssetsView({
       alive = false;
     };
   }, [workspaceId]);
+  useEffect(load, [load]);
 
   const removeAsset = async (id: string) => {
     setArmed(null);
     try {
       await api.deleteFile(id);
       setAssets((cur) => (cur ? cur.filter((a) => a.id !== id) : cur));
-    } catch {
-      setErr("Couldn’t delete that file.");
+    } catch (e) {
+      toast(errorMessage(e, "Couldn’t delete that file."));
     }
   };
 
   const nameOf = (a: FileAsset) => a.name || `${a.mime.split("/")[1] ?? "file"}-${a.id.slice(0, 8)}`;
 
   return (
-    <div className="shelf">
-      <div className="shelf-head">
-        <h1 className="shelf-title">Assets</h1>
-        <span className="shelf-sub">
-          {assets ? `${assets.length} file${assets.length === 1 ? "" : "s"}` : "Loading…"}
-        </span>
-      </div>
-      <div className="shelf-body">
-        {err && <div className="shelf-empty">{err}</div>}
-        {assets && assets.length === 0 && (
-          <div className="shelf-empty">
-            No files yet. Drop an image or file into a page and it shows up here.
+    <div className="view">
+      <HeaderBar>
+        <ViewTitle
+          count={assets ? `${assets.length} file${assets.length === 1 ? "" : "s"}` : undefined}
+        >
+          Assets
+        </ViewTitle>
+      </HeaderBar>
+      <div className="view-body">
+        <div className="view-scroll">
+          <div className="column">
+            {err && !assets ? (
+              <ErrorState message={err} onRetry={load} />
+            ) : !assets ? (
+              <SkeletonRows />
+            ) : assets.length === 0 ? (
+              <EmptyState title="No files yet. Drop an image or a file into a page and it shows up here." />
+            ) : (
+              assets.map((a) => {
+                const kind = previewKind(a.mime, nameOf(a));
+                return (
+                  <ListRow
+                    key={a.id}
+                    icon={<Icon name={ATTACH_ICON[kind]} size={16} />}
+                    title={<span title={nameOf(a)}>{nameOf(a)}</span>}
+                    meta={`${humanSize(a.size)} · ${new Date(a.created_at).toLocaleDateString()}`}
+                    onClick={() => setPreview(a)}
+                    actions={
+                      <>
+                        {a.doc_id && (
+                          <Button
+                            variant="ghost"
+                            icon="file-text"
+                            title="Open the page this file lives in"
+                            onClick={() => onOpenPage(a.doc_id!)}
+                          >
+                            Page
+                          </Button>
+                        )}
+                        <Button
+                          variant="danger"
+                          icon="trash-2"
+                          className={armed === a.id ? "armed" : undefined}
+                          title="Delete this file permanently"
+                          onClick={() => {
+                            if (armed === a.id) void removeAsset(a.id);
+                            else setArmed(a.id);
+                          }}
+                        >
+                          {armed === a.id ? "Really delete?" : "Delete"}
+                        </Button>
+                      </>
+                    }
+                  />
+                );
+              })
+            )}
           </div>
-        )}
-        {assets?.map((a) => {
-          const kind = previewKind(a.mime, nameOf(a));
-          return (
-            <div key={a.id} className="asset-row" onClick={() => setPreview(a)}>
-              <span className="asset-icon">
-                <Icon name={ATTACH_ICON[kind]} size={17} />
-              </span>
-              <span className="asset-name" title={nameOf(a)}>
-                {nameOf(a)}
-              </span>
-              <span className="asset-meta">{humanSize(a.size)}</span>
-              <span className="asset-meta">{new Date(a.created_at).toLocaleDateString()}</span>
-              {a.doc_id && (
-                <button
-                  className="asset-open-page"
-                  title="Open the page this file lives in"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenPage(a.doc_id!);
-                  }}
-                >
-                  <Icon name="file-text" size={14} /> Page
-                </button>
-              )}
-              <button
-                className={armed === a.id ? "asset-open-page danger armed" : "asset-open-page danger"}
-                title="Delete this file permanently"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (armed === a.id) void removeAsset(a.id);
-                  else setArmed(a.id);
-                }}
-              >
-                <Icon name="trash-2" size={14} /> {armed === a.id ? "Really delete?" : "Delete"}
-              </button>
-            </div>
-          );
-        })}
+        </div>
       </div>
       {preview && (
         <FilePreviewModal
@@ -1058,7 +1166,7 @@ function AssetsView({
   );
 }
 
-/** Archived or trashed pages (System → Archive / Trash), with restore actions. */
+/** Archived or trashed pages (Library > Archive / Trash), with restore actions. */
 function ShelfView({
   shelf,
   workspaceId,
@@ -1073,131 +1181,103 @@ function ShelfView({
   // Two-step "Delete forever": the first click arms the row, the second deletes.
   const [armed, setArmed] = useState<string | null>(null);
 
+  // Whether a list is already on screen: a failed reload then keeps it and
+  // says so in a toast, since the error state only replaces an empty view.
+  const loaded = useRef(false);
   const load = useCallback(() => {
+    setErr(null);
     api
       .listDocuments(workspaceId, shelf === "archive" ? "archived" : "trashed")
-      .then(setDocs)
-      .catch(() => setErr("Couldn’t load this list."));
+      .then((list) => {
+        loaded.current = true;
+        setDocs(list);
+      })
+      .catch(() => {
+        setErr("Couldn’t load this list.");
+        if (loaded.current) toast("Couldn’t refresh this list. It may be out of date.");
+      });
   }, [workspaceId, shelf]);
   useEffect(load, [load]);
 
   const run = async (op: Promise<unknown>) => {
-    await op.catch(() => setErr("That didn’t work — try again."));
+    await op.catch((e) => toast(errorMessage(e, "That didn’t work. Try again.")));
     load();
     onChanged();
   };
 
   return (
-    <div className="shelf">
-      <div className="shelf-head">
-        <h1 className="shelf-title">{shelf === "archive" ? "Archive" : "Trash"}</h1>
-        <span className="shelf-sub">
-          {docs
-            ? `${docs.length} page${docs.length === 1 ? "" : "s"}`
-            : "Loading…"}
-        </span>
-      </div>
-      <div className="shelf-body">
-        {err && <div className="shelf-empty">{err}</div>}
-        {docs && docs.length === 0 && (
-          <div className="shelf-empty">
-            {shelf === "archive" ? "Nothing archived." : "The trash is empty."}
-          </div>
-        )}
-        {docs?.map((d) => (
-          <div key={d.id} className="asset-row static">
-            <span className="asset-icon">
-              <Icon name="file-text" size={17} />
-            </span>
-            <span className="asset-name" title={d.title || "Untitled"}>
-              {d.title || "Untitled"}
-            </span>
-            <span className="asset-meta">{new Date(d.updated_at).toLocaleDateString()}</span>
-            <button
-              className="asset-open-page"
-              onClick={() =>
-                run(api.updateDocument(d.id, { archived: false, trashed: false }))
-              }
-            >
-              <Icon name="rotate-ccw" size={14} /> Restore
-            </button>
-            {shelf === "archive" ? (
-              <button
-                className="asset-open-page"
-                title="Move to trash"
-                onClick={() => run(api.updateDocument(d.id, { trashed: true }))}
-              >
-                <Icon name="trash-2" size={14} /> Trash
-              </button>
+    <div className="view">
+      <HeaderBar>
+        <ViewTitle count={docs ? `${docs.length} page${docs.length === 1 ? "" : "s"}` : undefined}>
+          {shelf === "archive" ? "Archive" : "Trash"}
+        </ViewTitle>
+      </HeaderBar>
+      <div className="view-body">
+        <div className="view-scroll">
+          <div className="column">
+            {err && !docs ? (
+              <ErrorState message={err} onRetry={load} />
+            ) : !docs ? (
+              <SkeletonRows />
+            ) : docs.length === 0 ? (
+              <EmptyState
+                title={
+                  shelf === "archive"
+                    ? "Nothing archived. Archived pages leave the tree but keep their links."
+                    : "The trash is empty."
+                }
+              />
             ) : (
-              <button
-                className={armed === d.id ? "asset-open-page danger armed" : "asset-open-page danger"}
-                onClick={() => {
-                  if (armed === d.id) {
-                    setArmed(null);
-                    void run(api.deleteDocument(d.id));
-                  } else {
-                    setArmed(d.id);
+              docs.map((d) => (
+                <ListRow
+                  key={d.id}
+                  icon={d.icon || <Icon name="file-text" size={16} />}
+                  title={d.title || "Untitled"}
+                  titleClassName="serif"
+                  meta={new Date(d.updated_at).toLocaleDateString()}
+                  actions={
+                    <>
+                      <Button
+                        variant="ghost"
+                        icon="rotate-ccw"
+                        onClick={() =>
+                          run(api.updateDocument(d.id, { archived: false, trashed: false }))
+                        }
+                      >
+                        Restore
+                      </Button>
+                      {shelf === "archive" ? (
+                        <Button
+                          variant="ghost"
+                          icon="trash-2"
+                          onClick={() => run(api.updateDocument(d.id, { trashed: true }))}
+                        >
+                          Move to trash
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="danger"
+                          icon="trash-2"
+                          className={armed === d.id ? "armed" : undefined}
+                          onClick={() => {
+                            if (armed === d.id) {
+                              setArmed(null);
+                              void run(api.deleteDocument(d.id));
+                            } else {
+                              setArmed(d.id);
+                            }
+                          }}
+                        >
+                          {armed === d.id ? "Really delete?" : "Delete forever"}
+                        </Button>
+                      )}
+                    </>
                   }
-                }}
-              >
-                <Icon name="trash-2" size={14} />{" "}
-                {armed === d.id ? "Really delete?" : "Delete forever"}
-              </button>
+                />
+              ))
             )}
           </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* ======================= import vault modal ======================= */
-
-/**
- * Import settings, opened from Settings → "Import Obsidian vault". Hosts the
- * vault picker plus the AI bulk-label pass (the natural follow-up to a big
- * import), which used to sit loose in the sidebar footer.
- */
-function ImportVaultModal({
-  workspaceId,
-  labelsShown,
-  onPickVault,
-  onClose,
-}: {
-  workspaceId: string;
-  /** The bulk-label step only makes sense while labels are in view. */
-  labelsShown: boolean;
-  onPickVault: () => void;
-  onClose: () => void;
-}) {
-  useEscape(onClose);
-  return (
-    <div className="conn-overlay" onClick={onClose}>
-      <div className="conn-card import-card-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="conn-head">
-          <h2 className="conn-title">Import a vault</h2>
-          <button className="icon-btn" aria-label="Close" onClick={onClose}>
-            <Icon name="x" size={17} />
-          </button>
         </div>
-        <p className="conn-intro">
-          Pick your Obsidian vault folder and every Markdown note becomes a Selfnote
-          page. Folder structure is kept as nested pages; images move into Assets.
-        </p>
-        <button className="btn btn-primary btn-lg auth-submit" onClick={onPickVault}>
-          Choose vault folder…
-        </button>
-        {labelsShown && (
-          <div className="import-modal-section">
-            <div className="import-modal-label">After importing</div>
-            <p className="conn-intro">
-              Let the AI read your notes and tag every unlabeled page, so the label
-              filters are useful from day one.
-            </p>
-            <BulkLabelButton workspaceId={workspaceId} />
-          </div>
-        )}
       </div>
     </div>
   );
@@ -1207,6 +1287,21 @@ function ImportVaultModal({
 
 type MainView = "editor" | "tasks" | "graph" | "assets" | "archive" | "trash";
 
+const VIEW_NAMES: Record<Exclude<MainView, "editor">, string> = {
+  tasks: "Tasks",
+  graph: "Graph",
+  assets: "Assets",
+  archive: "Archive",
+  trash: "Trash",
+};
+
+const LABELS_OPEN_HINT = "Labels: show label chips on pages and filter the tree";
+
+/**
+ * The desk (docs/DESIGN.md W2), all sans, top to bottom: the wordmark and a
+ * hide button; Search, Tasks and Graph; the Pages tree; the Labels
+ * disclosure; the Library; and Settings.
+ */
 function Sidebar({
   className,
   narrow,
@@ -1215,10 +1310,8 @@ function Sidebar({
   activeId,
   workspaceId,
   view,
-  theme,
   labelsShown,
   onToggleLabels,
-  onToggleTheme,
   onOpen,
   onOpenView,
   onCreate,
@@ -1226,19 +1319,16 @@ function Sidebar({
   onArchive,
   onTrash,
   onMove,
-  onLogout,
-  onOpenImport,
   onOpenSearch,
+  onOpenSettings,
 }: {
   docs: Document[];
   activeId: string | null;
   workspaceId: string | null;
   view: MainView;
-  theme: "light" | "dark";
-  /** Whether label chips (filter row, note bar) are in view; see onToggleLabels. */
+  /** Whether label chips (filter row, note meta row) are in view. */
   labelsShown: boolean;
   onToggleLabels: () => void;
-  onToggleTheme: () => void;
   onOpen: (id: string) => void;
   onOpenView: (view: MainView) => void;
   onCreate: (parentId: string | null) => void;
@@ -1247,37 +1337,28 @@ function Sidebar({
   onTrash: (id: string) => void;
   /** Reparent and/or reorder a page (sidebar drag and drop). */
   onMove: (id: string, patch: { parent_id: string | null; position: number }) => void;
-  onLogout: () => void;
-  onOpenImport: () => void;
   onOpenSearch: () => void;
+  onOpenSettings: () => void;
   /** Layout state from AppRoot: "", "hidden", "drawer" or "drawer open". */
   className: string;
   /** Narrow window: the sidebar is a drawer, so its hide button reads "Close". */
   narrow: boolean;
   onHide: () => void;
 }) {
-  const [showConnections, setShowConnections] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
-  useEscape(() => setShowSettings(false), showSettings);
-  // A hidden sidebar must not keep an invisible popover (and its Escape) open.
-  useEffect(() => {
-    if (className === "hidden" || className === "drawer") setShowSettings(false);
-  }, [className]);
-
   // User-resizable width: drag the right edge; persisted across reloads.
   const [width, setWidth] = useState<number>(() => {
     try {
       const raw = Number(localStorage.getItem("selfnote_sidebar_width"));
-      return Number.isFinite(raw) && raw >= 200 && raw <= 480 ? raw : 288;
+      return Number.isFinite(raw) && raw >= 200 && raw <= 480 ? raw : 264;
     } catch {
-      return 288;
+      return 264;
     }
   });
   useEffect(() => {
     try {
       localStorage.setItem("selfnote_sidebar_width", String(width));
     } catch {
-      /* storage unavailable — keep in-memory only */
+      /* storage unavailable: keep in-memory only */
     }
   }, [width]);
   const startResize = (e: React.MouseEvent) => {
@@ -1295,10 +1376,10 @@ function Sidebar({
     window.addEventListener("mouseup", onUp);
   };
 
-  // Workspace labels + doc→labels assignments for the label filter. Refetched
-  // when label data changes (LABELS_CHANGED_EVENT) and when the page list
-  // changes (archive/trash/restore/delete), since those decide which labels
-  // still tag an active page.
+  // Workspace labels + doc to labels assignments for the label filter.
+  // Refetched when label data changes (LABELS_CHANGED_EVENT) and when the page
+  // list changes (archive/trash/restore/delete), since those decide which
+  // labels still tag an active page.
   const [wsLabels, setWsLabels] = useState<Label[]>([]);
   const [docLabelIds, setDocLabelIds] = useState<Map<string, string[]>>(new Map());
   const [filterLabel, setFilterLabel] = useState<string | null>(null);
@@ -1322,7 +1403,7 @@ function Sidebar({
         }
         setDocLabelIds(map);
       } catch {
-        /* older server / offline — no labels UI */
+        /* older server or offline: no labels UI */
       }
     };
     void load();
@@ -1335,10 +1416,9 @@ function Sidebar({
 
   const activeIds = useMemo(() => new Set(docs.map((d) => d.id)), [docs]);
 
-  // Only labels that still tag at least one active page are offered as filters:
-  // archiving/trashing/deleting a label's last page makes the chip disappear
-  // (the label row itself survives, so restoring the page brings it back). The
-  // assignments endpoint already excludes archived/trashed documents.
+  // Only labels that still tag at least one active page are offered as
+  // filters: archiving or trashing a label's last page makes the chip
+  // disappear (the label survives, so restoring the page brings it back).
   const usedLabels = useMemo(
     () => activeUsedLabels(wsLabels, docLabelIds, activeIds),
     [wsLabels, docLabelIds, activeIds],
@@ -1352,7 +1432,7 @@ function Sidebar({
     }
   }, [filterLabel, usedLabels]);
 
-  // A search-modal "label" result asks us to show that label's pages.
+  // A search-palette "label" result asks us to show that label's pages.
   useEffect(() => {
     const onFilter = (e: Event) => {
       const labelId = (e as CustomEvent<{ labelId?: string }>).detail?.labelId;
@@ -1363,7 +1443,7 @@ function Sidebar({
   }, []);
 
   // Chips are collapsed by default so a big vocabulary doesn't swallow the
-  // sidebar: show the first few (keeping the active filter visible) + a
+  // sidebar: show the first few (keeping the active filter visible) and a
   // "+N more" toggle.
   const [labelsExpanded, setLabelsExpanded] = useState(false);
   const visibleLabels = useMemo(() => {
@@ -1375,7 +1455,7 @@ function Sidebar({
   }, [usedLabels, labelsExpanded, filterLabel]);
 
   const childrenOf = useMemo(() => {
-    // A page whose parent isn't in the active list (e.g. the parent sits in a
+    // A page whose parent isn't in the active list (the parent sits in a
     // shelf) renders at the root: never active-but-invisible.
     const map = new Map<string | null, Document[]>();
     for (const d of docs) {
@@ -1398,13 +1478,9 @@ function Sidebar({
   const [dropHint, setDropHint] = useState<{ id: string | null; at: DropPlacement } | null>(null);
 
   /*
-   * The dragged page's subtree, computed once per drag.
-   *
-   * Every row has to know whether it may accept the drop, and dragover fires
-   * about sixty times a second while re-rendering the whole sidebar. Asking
-   * "is this row a descendant" per row per frame walks the tree n times per
-   * frame, which is quadratic work on every pixel of a drag and visibly stutters
-   * on a large workspace.
+   * The dragged page's subtree, computed once per drag: dragover fires about
+   * sixty times a second, and asking "is this row a descendant" per row per
+   * frame is quadratic work that visibly stutters on a large workspace.
    */
   const dragBlocked = useMemo(
     () => (dragId ? descendantIds(docs, dragId) : null),
@@ -1421,12 +1497,11 @@ function Sidebar({
     endDrag();
     if (!id) return;
     const patch = computeMove(docs, id, targetId, at);
-    // null means the move is refused (into its own subtree) or changes nothing,
-    // so there is no request worth making.
+    // null means the move is refused (into its own subtree) or changes nothing.
     if (patch) onMove(id, patch);
   };
 
-  // Collapsed page ids (default: everything expanded). Persisted so the tree
+  // Collapsed page ids (default: everything expanded), persisted so the tree
   // keeps its shape across reloads.
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {
     try {
@@ -1436,21 +1511,23 @@ function Sidebar({
       return new Set<string>();
     }
   });
+  const saveCollapsed = (next: Set<string>) => {
+    try {
+      localStorage.setItem("selfnote_tree_collapsed", JSON.stringify([...next]));
+    } catch {
+      /* storage unavailable: keep in-memory only */
+    }
+  };
   const toggleCollapsed = (id: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      try {
-        localStorage.setItem("selfnote_tree_collapsed", JSON.stringify([...next]));
-      } catch {
-        /* storage unavailable — keep in-memory only */
-      }
+      saveCollapsed(next);
       return next;
     });
 
-  // Collapse/expand the whole tree in one click (header button). "Collapse
-  // all" when anything is open; flips to "Expand all" once everything is shut.
+  // Collapse or expand the whole tree in one click, from the Pages label.
   const parentIds = useMemo(
     () => docs.filter((d) => (childrenOf.get(d.id) ?? []).length > 0).map((d) => d.id),
     [docs, childrenOf],
@@ -1459,11 +1536,19 @@ function Sidebar({
   const toggleCollapseAll = () => {
     const next = allCollapsed ? new Set<string>() : new Set(parentIds);
     setCollapsed(next);
-    try {
-      localStorage.setItem("selfnote_tree_collapsed", JSON.stringify([...next]));
-    } catch {
-      /* storage unavailable — keep in-memory only */
-    }
+    saveCollapsed(next);
+  };
+
+  // F5: a tree row is "where I am" only while its page is showing.
+  const selectedId = view === "editor" ? activeId : null;
+
+  const rowProps = {
+    onToggle: toggleCollapsed,
+    onOpen,
+    onCreate,
+    onRename,
+    onArchive,
+    onTrash,
   };
 
   const renderTree = (parentId: string | null, depth: number): ReactNode =>
@@ -1475,15 +1560,10 @@ function Sidebar({
           key={d.id}
           doc={d}
           depth={depth}
-          active={d.id === activeId}
+          active={d.id === selectedId}
           hasChildren={hasChildren}
           expanded={expanded}
-          onToggle={toggleCollapsed}
-          onOpen={onOpen}
-          onCreate={onCreate}
-          onRename={onRename}
-          onArchive={onArchive}
-          onTrash={onTrash}
+          {...rowProps}
           dragId={dragId}
           dropHint={dropHint}
           dragBlocked={dragBlocked}
@@ -1502,263 +1582,204 @@ function Sidebar({
     ? docs.filter((d) => (docLabelIds.get(d.id) ?? []).includes(filterLabel))
     : null;
 
+  /** A Library row that also takes a dragged page (archive or trash it). */
+  const shelfRow = (
+    target: "archive" | "trash",
+    label: string,
+    icon: IconName,
+    onDropPage: (id: string) => void,
+  ) => (
+    <button
+      className={cls(
+        "nav-row",
+        view === target && "active",
+        dropHint?.id === `__${target}` && "drop-target",
+      )}
+      aria-current={view === target ? "page" : undefined}
+      onClick={() => onOpenView(target)}
+      onDragOver={(e) => {
+        if (!dragId) return;
+        e.preventDefault();
+        setDropHint({ id: `__${target}`, at: "inside" });
+      }}
+      onDragLeave={() => setDropHint(null)}
+      onDrop={(e) => {
+        e.preventDefault();
+        const id = dragId;
+        endDrag();
+        if (id) onDropPage(id);
+      }}
+    >
+      <Icon name={icon} size={16} />
+      {label}
+    </button>
+  );
+
+  const navRow = (target: MainView, label: string, icon: IconName) => (
+    <button
+      className={cls("nav-row", view === target && "active")}
+      aria-current={view === target ? "page" : undefined}
+      onClick={() => onOpenView(target)}
+    >
+      <Icon name={icon} size={16} />
+      {label}
+    </button>
+  );
+
   return (
     <aside
       className={className ? `sidebar ${className}` : "sidebar"}
       style={narrow ? undefined : { width, minWidth: width }}
+      aria-label="Sidebar"
     >
       <div className="sidebar-head">
         <span className="brand">selfnote</span>
-        <div className="head-actions">
-          <button
-            className="icon-btn"
-            title={narrow ? "Close sidebar" : `Hide sidebar (${MOD}\\)`}
-            aria-label={narrow ? "Close sidebar" : "Hide sidebar"}
-            onClick={onHide}
-          >
-            <Icon name="panel-left" size={17} />
-          </button>
-          <button
-            className="icon-btn"
-            title={allCollapsed ? "Expand all" : "Collapse all"}
-            onClick={toggleCollapseAll}
-            disabled={parentIds.length === 0}
-          >
-            <Icon name="chevrons-down-up" size={17} />
-          </button>
-          <button
-            className="icon-btn"
-            title={theme === "light" ? "Switch to dark" : "Switch to light"}
-            onClick={onToggleTheme}
-          >
-            <Icon name={theme === "light" ? "moon" : "sun"} size={18} />
-          </button>
-          <button className="icon-btn" title="New page" onClick={() => onCreate(null)}>
-            <Icon name="plus" size={18} />
-          </button>
-        </div>
-      </div>
-      <div className="sidebar-nav">
-        <button className="nav-item" onClick={onOpenSearch} title={`Search (${MOD}K)`}>
-          <span className="nav-item-icon"><Icon name="search" size={16} /></span>
-          Search
-          <kbd className="nav-kbd">{MOD}K</kbd>
-        </button>
-        <button
-          className={view === "tasks" ? "nav-item active" : "nav-item"}
-          onClick={() => onOpenView("tasks")}
-        >
-          <span className="nav-item-icon"><Icon name="check-square" size={16} /></span>
-          Tasks
-        </button>
-        <button
-          className={labelsShown || filterLabel ? "nav-item active" : "nav-item"}
-          aria-pressed={labelsShown}
-          title={labelsShown ? "Hide labels" : "Show labels"}
-          onClick={onToggleLabels}
-        >
-          <span className="nav-item-icon"><Icon name="tag" size={16} /></span>
-          Labels
-        </button>
-        <button
-          className={view === "graph" ? "nav-item active" : "nav-item"}
-          onClick={() => onOpenView("graph")}
-        >
-          <span className="nav-item-icon"><Icon name="git-branch" size={16} /></span>
-          Graph
-        </button>
-      </div>
-      {/* An active filter keeps the row in view even with labels switched off,
-          so a filtered tree is never a mystery. */}
-      {(labelsShown || filterLabel) && usedLabels.length > 0 && (
-        <div className="label-filter">
-          {visibleLabels.map((l) => (
-            <button
-              key={l.id}
-              className={filterLabel === l.id ? "label-chip filter on" : "label-chip filter"}
-              aria-pressed={filterLabel === l.id}
-              onClick={() => setFilterLabel((cur) => (cur === l.id ? null : l.id))}
-            >
-              {l.name}
-            </button>
-          ))}
-          {usedLabels.length > LABEL_FILTER_PREVIEW && (
-            <button
-              className="label-chip filter more"
-              onClick={() => setLabelsExpanded((v) => !v)}
-            >
-              {labelsExpanded ? "less" : `+${usedLabels.length - visibleLabels.length} more`}
-            </button>
-          )}
-        </div>
-      )}
-      <div
-        className="tree"
-        /*
-         * Empty space below the tree is the way back out to the top level: a
-         * nested page otherwise has no drop target for "no parent", since every
-         * row means "inside this one".
-         */
-        onDragOver={(e) => {
-          if (!dragId || e.target !== e.currentTarget) return;
-          e.preventDefault();
-          setDropHint({ id: null, at: "inside" });
-        }}
-        onDrop={(e) => {
-          if (!dragId || e.target !== e.currentTarget) return;
-          e.preventDefault();
-          dropOn(null, "inside");
-        }}
-      >
-        {filteredDocs ? (
-          filteredDocs.length === 0 ? (
-            <div className="tree-empty">No pages with this label</div>
-          ) : (
-            filteredDocs.map((d) => (
-              <Row
-                key={d.id}
-                doc={d}
-                depth={0}
-                active={d.id === activeId}
-                hasChildren={false}
-                expanded={false}
-                onToggle={toggleCollapsed}
-                onOpen={onOpen}
-                onCreate={onCreate}
-                onRename={onRename}
-                onArchive={onArchive}
-                onTrash={onTrash}
-              >
-                {null}
-              </Row>
-            ))
-          )
-        ) : docs.length === 0 ? (
-          <div className="tree-empty">No pages yet</div>
-        ) : (
-          renderTree(null, 0)
-        )}
-      </div>
-      {/* System shelves: workspace-wide assets plus the archived/trashed pages. */}
-      <div className="system-nav">
-        <div className="system-title">System</div>
-        <button
-          className={view === "assets" ? "nav-item sys active" : "nav-item sys"}
-          onClick={() => onOpenView("assets")}
-        >
-          <span className="nav-item-icon"><Icon name="paperclip" size={15} /></span>
-          Assets
-        </button>
-        <button
-          className={
-            (view === "archive" ? "nav-item sys active" : "nav-item sys") +
-            (dropHint?.id === "__archive" ? " drop-target" : "")
-          }
-          onClick={() => onOpenView("archive")}
-          onDragOver={(e) => {
-            if (!dragId) return;
-            e.preventDefault();
-            setDropHint({ id: "__archive", at: "inside" });
-          }}
-          onDragLeave={() => setDropHint(null)}
-          onDrop={(e) => {
-            e.preventDefault();
-            const id = dragId;
-            endDrag();
-            if (id) onArchive(id);
-          }}
-        >
-          <span className="nav-item-icon"><Icon name="archive" size={15} /></span>
-          Archive
-        </button>
-        <button
-          className={
-            (view === "trash" ? "nav-item sys active" : "nav-item sys") +
-            (dropHint?.id === "__trash" ? " drop-target" : "")
-          }
-          onClick={() => onOpenView("trash")}
-          onDragOver={(e) => {
-            if (!dragId) return;
-            e.preventDefault();
-            setDropHint({ id: "__trash", at: "inside" });
-          }}
-          onDragLeave={() => setDropHint(null)}
-          onDrop={(e) => {
-            e.preventDefault();
-            const id = dragId;
-            endDrag();
-            if (id) onTrash(id);
-          }}
-        >
-          <span className="nav-item-icon"><Icon name="trash-2" size={15} /></span>
-          Trash
-        </button>
-      </div>
-      <div className="sidebar-foot">
-        <a
-          className="foot-help"
-          href="https://github.com/fulviodenza/selfnote#readme"
-          target="_blank"
-          rel="noreferrer"
-        >
-          <Icon name="help-circle" size={16} /> Help
-        </a>
-        <div className="foot-settings">
-          <button
-            className="icon-btn"
-            title="Settings"
-            aria-label="Settings"
-            onClick={() => setShowSettings((v) => !v)}
-          >
-            <Icon name="settings" size={18} />
-          </button>
-          {showSettings && (
-            <>
-              <div className="page-menu-scrim" onClick={() => setShowSettings(false)} />
-              <div className="settings-pop">
-                <button
-                  className="page-menu-item"
-                  onClick={() => {
-                    setShowSettings(false);
-                    setShowConnections(true);
-                  }}
-                >
-                  <Icon name="link" size={15} /> Connections
-                </button>
-                <button
-                  className="page-menu-item"
-                  onClick={() => {
-                    setShowSettings(false);
-                    onOpenImport();
-                  }}
-                >
-                  <Icon name="download" size={15} /> Import Obsidian vault
-                </button>
-                <button
-                  className="page-menu-item danger"
-                  onClick={() => {
-                    setShowSettings(false);
-                    onLogout();
-                  }}
-                >
-                  <Icon name="log-out" size={15} /> Log out
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-      {showConnections && (
-        <ConnectionsModal
-          workspaceId={workspaceId}
-          onClose={() => setShowConnections(false)}
+        <IconButton
+          icon={narrow ? "x" : "panel-left"}
+          label={narrow ? "Close sidebar" : "Hide sidebar"}
+          title={narrow ? "Close sidebar" : `Hide sidebar (${MOD}\\)`}
+          onClick={onHide}
         />
-      )}
+      </div>
+
+      <nav className="sidebar-nav" aria-label="Navigation">
+        <button className="nav-row" onClick={onOpenSearch} title={`Search (${MOD}K)`}>
+          <Icon name="search" size={16} />
+          Search
+          <span className="nav-kbd">{MOD}K</span>
+        </button>
+        {navRow("tasks", "Tasks", "check-square")}
+        {navRow("graph", "Graph", "git-branch")}
+      </nav>
+
+      <div className="sidebar-pages">
+        <div className="section-label">
+          <span className="section-label-text">
+            {filterLabel
+              ? `Pages labelled ${usedLabels.find((l) => l.id === filterLabel)?.name ?? ""}`
+              : "Pages"}
+          </span>
+          {filterLabel ? (
+            <IconButton icon="x" label="Clear the label filter" onClick={() => setFilterLabel(null)} />
+          ) : (
+            <IconButton
+              icon="chevrons-down-up"
+              label={allCollapsed ? "Expand all" : "Collapse all"}
+              onClick={toggleCollapseAll}
+              disabled={parentIds.length === 0}
+            />
+          )}
+          <IconButton icon="plus" label="New page" onClick={() => onCreate(null)} />
+        </div>
+        <div
+          className="tree"
+          /*
+           * Empty space below the tree is the way back out to the top level: a
+           * nested page otherwise has no drop target for "no parent", since
+           * every row means "inside this one".
+           */
+          onDragOver={(e) => {
+            if (!dragId || e.target !== e.currentTarget) return;
+            e.preventDefault();
+            setDropHint({ id: null, at: "inside" });
+          }}
+          onDrop={(e) => {
+            if (!dragId || e.target !== e.currentTarget) return;
+            e.preventDefault();
+            dropOn(null, "inside");
+          }}
+        >
+          {filteredDocs ? (
+            filteredDocs.length === 0 ? (
+              <div className="tree-empty">No pages with this label</div>
+            ) : (
+              filteredDocs.map((d) => (
+                <Row
+                  key={d.id}
+                  doc={d}
+                  depth={0}
+                  active={d.id === selectedId}
+                  hasChildren={false}
+                  expanded={false}
+                  {...rowProps}
+                >
+                  {null}
+                </Row>
+              ))
+            )
+          ) : docs.length === 0 ? (
+            <div className="tree-empty">No pages yet</div>
+          ) : (
+            renderTree(null, 0)
+          )}
+        </div>
+      </div>
+
+      <div className="sidebar-lower">
+        {/* A disclosure, not a place: open or closed, never the selection style. */}
+        <div className="section-label">
+          <button
+            className="section-label-toggle"
+            aria-expanded={labelsShown}
+            title={LABELS_OPEN_HINT}
+            onClick={onToggleLabels}
+          >
+            <Icon name={labelsShown ? "chevron-down" : "chevron-right"} size={12} />
+            Labels
+          </button>
+        </div>
+        {/* An active filter keeps its chip in view even while closed, so a
+            filtered tree is never a mystery. */}
+        {(labelsShown || filterLabel) &&
+          (usedLabels.length === 0 ? (
+            labelsShown && <div className="label-filter-empty">No labels yet.</div>
+          ) : (
+            <div className="label-filter">
+              {(labelsShown ? visibleLabels : usedLabels.filter((l) => l.id === filterLabel)).map(
+                (l) => (
+                  <Chip
+                    key={l.id}
+                    on={filterLabel === l.id}
+                    onClick={() => setFilterLabel((cur) => (cur === l.id ? null : l.id))}
+                  >
+                    {l.name}
+                  </Chip>
+                ),
+              )}
+              {labelsShown && usedLabels.length > LABEL_FILTER_PREVIEW && (
+                <Chip onClick={() => setLabelsExpanded((v) => !v)}>
+                  {labelsExpanded ? "Fewer" : `${usedLabels.length - visibleLabels.length} more`}
+                </Chip>
+              )}
+            </div>
+          ))}
+
+        <div className="section-label">
+          <span className="section-label-text">Library</span>
+        </div>
+        <nav className="sidebar-nav" aria-label="Library">
+          {navRow("assets", "Assets", "paperclip")}
+          {shelfRow("archive", "Archive", "archive", onArchive)}
+          {shelfRow("trash", "Trash", "trash-2", onTrash)}
+        </nav>
+      </div>
+
+      <div className="sidebar-foot">
+        <button className="nav-row" onClick={onOpenSettings}>
+          <Icon name="settings" size={16} />
+          Settings
+        </button>
+      </div>
       <div className="sidebar-resize" onMouseDown={startResize} aria-hidden />
     </aside>
   );
 }
 
+/**
+ * One page in the tree: chevron (parents), the page's icon, its title, and on
+ * hover two actions, add a sub-page and a "more" menu (Rename, Archive, Move to
+ * trash). Right-click opens the same menu at the pointer.
+ */
 function Row({
   doc,
   depth,
@@ -1808,17 +1829,22 @@ function Row({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(doc.title);
+  const [menuAt, setMenuAt] = useState<PopoverAnchor | null>(null);
 
   const commit = () => {
     setEditing(false);
     if (draft !== doc.title) onRename(doc.id, draft);
   };
+  const startRename = () => {
+    setMenuAt(null);
+    setDraft(doc.title);
+    setEditing(true);
+  };
 
   /*
    * A row refuses itself and anything inside the dragged page: dropping a
    * parent into its own subtree would strand that subtree. The server rejects
-   * it too, but refusing here means the gesture visibly cannot be made rather
-   * than appearing to work and then failing.
+   * it too, but refusing here means the gesture visibly cannot be made.
    */
   const draggable = !!onDragStart && !editing;
   const dragging = !!dragId && dragId === doc.id;
@@ -1826,31 +1852,38 @@ function Row({
     !!dragId && !!onDropRow && dragId !== doc.id && !dragBlocked?.has(doc.id);
   const hint = canDrop && dropHint?.id === doc.id ? dropHint.at : null;
 
-  const rowClass = [
+  const rowClass = cls(
     "row",
-    active ? "active" : "",
-    dragging ? "dragging" : "",
-    hint === "inside" ? "drop-target" : "",
-    hint === "before" ? "drop-before" : "",
-    hint === "after" ? "drop-after" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+    active && "active",
+    dragging && "dragging",
+    menuAt && "menu-open",
+    hint === "inside" && "drop-target",
+    hint === "before" && "drop-before",
+    hint === "after" && "drop-after",
+  );
 
   return (
     <>
       <div
         className={rowClass}
-        style={{ paddingLeft: 8 + depth * 16 }}
+        style={{ paddingLeft: 4 + depth * 16 }}
+        // Focusable so a page can be opened from the keyboard: Enter opens it,
+        // and the row's own buttons stay separate Tab stops.
+        tabIndex={editing ? undefined : 0}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.target !== e.currentTarget || editing) return;
+          e.preventDefault();
+          onOpen(doc.id);
+        }}
         draggable={draggable}
+        aria-current={active ? "page" : undefined}
         onDragStart={(e) => {
           /*
-           * The id goes in a private type, not text/plain. The editor sits
-           * directly right of the tree and accepts external text/plain drops
-           * natively, so a near miss while dragging a row used to insert a raw
-           * UUID into the note. text/plain still carries the title, because
-           * some browsers cancel a drag with no standard payload, and a title
-           * is at least a sane thing to land in a document.
+           * The id goes in a private type, not text/plain: the editor accepts
+           * external text/plain drops natively, so a near miss while dragging a
+           * row used to insert a raw UUID into the note. text/plain still
+           * carries the title, because some browsers cancel a drag with no
+           * standard payload.
            */
           e.dataTransfer.setData(PAGE_DRAG_TYPE, doc.id);
           e.dataTransfer.setData("text/plain", doc.title || "Untitled");
@@ -1873,14 +1906,12 @@ function Row({
           e.stopPropagation();
           onDropRow?.(doc.id, hint);
         }}
-        /*
-         * A page with children is a container, and the reason to click one is
-         * almost always to see what is inside it rather than to open a mostly
-         * empty container note. So the row body toggles the subtree, and the
-         * page itself opens from the .row-open button below. Leaf pages are
-         * unchanged: clicking one opens it.
-         */
-        onClick={() => !editing && (hasChildren ? onToggle(doc.id) : onOpen(doc.id))}
+        onClick={() => !editing && onOpen(doc.id)}
+        onContextMenu={(e) => {
+          if (editing) return;
+          e.preventDefault();
+          setMenuAt({ x: e.clientX, y: e.clientY });
+        }}
       >
         {hasChildren ? (
           <button
@@ -1895,18 +1926,18 @@ function Row({
               onToggle(doc.id);
             }}
           >
-            <Icon name={expanded ? "chevron-down" : "chevron-right"} size={14} />
+            <Icon name={expanded ? "chevron-down" : "chevron-right"} size={12} />
           </button>
         ) : (
-          <span className="row-icon">
-            <Icon name="circle-filled" size={6} />
-          </span>
+          <span className="row-spacer" />
         )}
+        <span className="row-icon">{doc.icon || <Icon name="file-text" size={16} />}</span>
         {editing ? (
           <input
             className="row-input"
             autoFocus
             value={draft}
+            aria-label="Page name"
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
             onKeyDown={(e) => {
@@ -1925,47 +1956,55 @@ function Row({
             className="row-title"
             onDoubleClick={(e) => {
               e.stopPropagation();
-              setDraft(doc.title);
-              setEditing(true);
+              startRename();
             }}
           >
             {doc.title || "Untitled"}
           </span>
         )}
-        <span className="row-actions" onClick={(e) => e.stopPropagation()}>
-          <button title="Add subpage" aria-label="Add subpage" onClick={() => onCreate(doc.id)}>
-            <Icon name="plus" size={15} />
-          </button>
-          <button title="Rename" aria-label="Rename" onClick={() => (setDraft(doc.title), setEditing(true))}>
-            <Icon name="edit-3" size={15} />
-          </button>
-          <button title="Archive" aria-label="Archive" onClick={() => onArchive(doc.id)}>
-            <Icon name="archive" size={15} />
-          </button>
-          <button title="Move to trash" aria-label="Move to trash" onClick={() => onTrash(doc.id)}>
-            <Icon name="trash-2" size={15} />
-          </button>
-        </span>
-        {/*
-          Always visible, and deliberately after .row-actions so the hover-only
-          buttons appear to its left and it never shifts under the cursor. This
-          is the only way to reach a container page, so it cannot be hover-gated.
-        */}
-        {hasChildren && (
-          <button
-            type="button"
-            className="row-open"
-            title="Open page"
-            aria-label="Open page"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpen(doc.id);
-            }}
-          >
-            <Icon name="file-text" size={15} />
-          </button>
+        {!editing && (
+          <span className="row-actions" onClick={(e) => e.stopPropagation()}>
+            <IconButton icon="plus" label="Add sub-page" size={14} onClick={() => onCreate(doc.id)} />
+            <IconButton
+              icon="more-horizontal"
+              label="More"
+              size={14}
+              aria-haspopup="menu"
+              aria-expanded={!!menuAt}
+              onClick={(e) => {
+                const el = e.currentTarget;
+                setMenuAt((cur) => (cur ? null : el));
+              }}
+            />
+          </span>
         )}
       </div>
+      {menuAt && (
+      <Menu anchor={menuAt} onClose={() => setMenuAt(null)} label={`${doc.title || "Untitled"} actions`}>
+        <MenuItem icon="edit-3" onClick={startRename}>
+          Rename
+        </MenuItem>
+        <MenuItem
+          icon="archive"
+          onClick={() => {
+            setMenuAt(null);
+            onArchive(doc.id);
+          }}
+        >
+          Archive
+        </MenuItem>
+        <MenuItem
+          icon="trash-2"
+          danger
+          onClick={() => {
+            setMenuAt(null);
+            onTrash(doc.id);
+          }}
+        >
+          Move to trash
+        </MenuItem>
+      </Menu>
+      )}
       {children}
     </>
   );
@@ -2004,17 +2043,17 @@ function relativeTime(iso: string | null): string {
 }
 
 /**
- * The Share panel: lists a document's share links with per-link view count and
- * last-viewed time, lets the owner/editor copy a link's URL, and creates new
- * links. Counts are (re)fetched each time the panel is opened; no live polling.
+ * The Share popover's content (W6): a document's share links with view count
+ * and last-viewed time, Copy per link, and Create link. Counts are fetched
+ * each time the popover opens; no live polling.
  */
-function ShareAnalyticsPanel({ docId }: { docId: string }) {
+function ShareContent({ docId }: { docId: string }) {
   const [shares, setShares] = useState<ShareAnalytics[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     let cancelled = false;
     setShares(null);
     setErr(null);
@@ -2026,6 +2065,7 @@ function ShareAnalyticsPanel({ docId }: { docId: string }) {
       cancelled = true;
     };
   }, [docId]);
+  useEffect(load, [load]);
 
   const urlFor = (s: { id: string }) => `${window.location.origin}/shared/${s.id}`;
 
@@ -2060,40 +2100,52 @@ function ShareAnalyticsPanel({ docId }: { docId: string }) {
   };
 
   return (
-    <div className="share-bar">
-      <div className="share-panel">
-        <div className="share-panel-head">
-          <span className="share-label">Share links</span>
-          <button onClick={create} disabled={creating}>
-            {creating ? "Creating…" : "Create link"}
+    <div className="share-pop">
+      <div className="share-pop-head">
+        <span className="share-pop-title">Share links</span>
+        <Button variant="primary" icon="link" onClick={create} disabled={creating}>
+          {creating ? "Creating…" : "Create link"}
+        </Button>
+      </div>
+      {err ? (
+        <div className="share-empty">
+          {err}{" "}
+          <button className="link-btn" onClick={load}>
+            Retry
           </button>
         </div>
-        {err && <div className="share-empty">{err}</div>}
-        {shares == null && !err && <div className="share-empty">Loading…</div>}
-        {shares != null && shares.length === 0 && !err && (
-          <div className="share-empty">No share links yet.</div>
-        )}
-        {shares?.map((s) => (
-          <div className="share-row" key={s.id}>
-            <span className={`share-mode ${s.mode === "rw" ? "rw" : "ro"}`}>{s.mode}</span>
-            <input
-              className="share-url"
-              readOnly
-              value={urlFor(s)}
-              onFocus={(e) => e.target.select()}
-            />
-            <span className="share-stats">
-              <span className="share-stat" title="Total views">
-                {s.view_count} view{s.view_count === 1 ? "" : "s"}
-              </span>
-              <span className="share-stat share-dim" title="Last viewed">
-                {relativeTime(s.last_viewed_at)}
-              </span>
-            </span>
-            <button onClick={() => copy(s)}>{copiedId === s.id ? "Copied" : "Copy"}</button>
-          </div>
-        ))}
-      </div>
+      ) : shares == null ? (
+        <div className="share-empty">Loading…</div>
+      ) : shares.length === 0 ? (
+        <div className="share-empty">
+          No links yet. Anyone with a link can open and edit this page.
+        </div>
+      ) : (
+        <div className="share-list">
+          {shares.map((s) => (
+            <div className="share-row" key={s.id}>
+              <div className="share-row-main">
+                <Input
+                  readOnly
+                  value={urlFor(s)}
+                  aria-label="Share link"
+                  onFocus={(e) => e.target.select()}
+                />
+                <Button onClick={() => copy(s)}>{copiedId === s.id ? "Copied" : "Copy"}</Button>
+              </div>
+              <div className="share-stats">
+                <span className="share-mode">{s.mode === "rw" ? "Can edit" : "Can view"}</span>
+                <span title="Total views">
+                  {s.view_count} view{s.view_count === 1 ? "" : "s"}
+                </span>
+                <span title="Last viewed">
+                  {s.last_viewed_at ? `Last viewed ${relativeTime(s.last_viewed_at)}` : "Not opened yet"}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -2147,18 +2199,103 @@ const STATUS_LABEL: Record<ConnectionStatus, string> = {
   offline: "Offline, edits saved on this device",
 };
 
-function EditorPane(props: {
+interface EditorPaneProps {
   doc: Document;
+  /** The parent chain, root first, for the breadcrumb. */
+  crumbs: Document[];
   user: EditorUser;
   theme: "light" | "dark";
   labelsShown: boolean;
   childPages: Document[];
   onOpenPage: (id: string) => void;
+  onRename: (id: string, title: string) => void;
   onAutoTitle: (title: string) => void;
   /** Put the caret in the editor once it is ready (a page just created). */
   autoFocus?: boolean;
   onFocused?: () => void;
+}
+
+/**
+ * A page's identity in the header bar (W3): the parent chain in ink soft
+ * (each crumb opens that page), then the page's icon and title. Clicking the
+ * title renames the page in place.
+ */
+function PageIdentity({
+  doc,
+  crumbs,
+  onOpenPage,
+  onRename,
+  canRename,
+}: {
+  doc: Document;
+  crumbs: Document[];
+  onOpenPage: (id: string) => void;
+  onRename: (id: string, title: string) => void;
+  canRename: boolean;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(doc.title);
+  const commit = () => {
+    setEditing(false);
+    if (draft.trim() && draft !== doc.title) onRename(doc.id, draft);
+  };
+  return (
+    <>
+      {crumbs.length > 0 && (
+        <nav className="crumbs" aria-label="Breadcrumb">
+          {crumbs.map((c) => (
+            <span key={c.id} className="crumb-item">
+              <button className="crumb" title={c.title || "Untitled"} onClick={() => onOpenPage(c.id)}>
+                {c.icon ? `${c.icon} ` : ""}
+                {c.title || "Untitled"}
+              </button>
+              <span className="crumb-sep" aria-hidden>
+                /
+              </span>
+            </span>
+          ))}
+        </nav>
+      )}
+      {editing ? (
+        <Input
+          className="bar-title-input"
+          autoFocus
+          value={draft}
+          aria-label="Page name"
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onFocus={(e) => e.target.select()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+            if (e.key === "Escape") {
+              // Handled here: Escape cancels the rename and closes nothing else.
+              e.preventDefault();
+              setDraft(doc.title);
+              setEditing(false);
+            }
+          }}
+        />
+      ) : (
+        <h1 className="bar-title-h">
+          <button
+            className="bar-title"
+            title={canRename ? "Rename this page" : doc.title || "Untitled"}
+            disabled={!canRename}
+            onClick={() => {
+              setDraft(doc.title);
+              setEditing(true);
+            }}
+          >
+            {doc.icon && <span className="bar-title-icon">{doc.icon}</span>}
+            <span className="bar-title-text">{doc.title || "Untitled"}</span>
+          </button>
+        </h1>
+      )}
+    </>
+  );
+}
+
+function EditorPane(props: EditorPaneProps) {
   const { doc } = props;
   const [token, setToken] = useState<string | null>(null);
   // The caller's access to this room: `ro` (viewer) hides history write actions.
@@ -2184,13 +2321,37 @@ function EditorPane(props: {
     };
   }, [doc.id]);
 
-  if (err) return <div className="center-msg">{err}</div>;
-  if (!token) return <div className="center-msg">Opening…</div>;
+  if (err || !token) {
+    // The bar stays put while the page opens, so nothing jumps.
+    return (
+      <div className="view">
+        <HeaderBar>
+          <PageIdentity
+            doc={doc}
+            crumbs={props.crumbs}
+            onOpenPage={props.onOpenPage}
+            onRename={props.onRename}
+            canRename={false}
+          />
+        </HeaderBar>
+        <div className="view-body">
+          <div className="view-scroll">
+            <div className="column doc">
+              {err ? <ErrorState message={err} /> : <SkeletonRows count={6} />}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
   return <EditorPaneInner {...props} token={token} mode={mode} />;
 }
 
+type PanelSlot = "history" | "assist" | null;
+
 function EditorPaneInner({
   doc,
+  crumbs,
   token,
   mode,
   user,
@@ -2198,38 +2359,31 @@ function EditorPaneInner({
   labelsShown,
   childPages,
   onOpenPage,
+  onRename,
   onAutoTitle,
   autoFocus,
   onFocused,
-}: {
-  doc: Document;
-  token: string;
-  mode: "rw" | "ro";
-  user: EditorUser;
-  theme: "light" | "dark";
-  labelsShown: boolean;
-  childPages: Document[];
-  onOpenPage: (id: string) => void;
-  onAutoTitle: (title: string) => void;
-  autoFocus?: boolean;
-  onFocused?: () => void;
-}) {
+}: EditorPaneProps & { token: string; mode: "rw" | "ro" }) {
   const connection = useMemo(
     () => createDocConnection(doc.id, { serverUrl: SYNC_URL, token }),
     [doc.id, token],
   );
   const [status, setStatus] = useState<ConnectionStatus>(connection.status());
-  const [showShares, setShowShares] = useState(false);
   const [ai, setAi] = useState<AiStatus | null>(null);
-  const [showAssist, setShowAssist] = useState(false);
+  // W6: History and Assist share one side panel slot; opening one closes the
+  // other.
+  const [panel, setPanel] = useState<PanelSlot>(null);
+  const togglePanel = (p: Exclude<PanelSlot, null>) => setPanel((cur) => (cur === p ? null : p));
   // Once opened, Assist stays mounted (hidden when closed) to keep its thread.
   const [assistMounted, setAssistMounted] = useState(false);
   useEffect(() => {
-    if (showAssist) setAssistMounted(true);
-  }, [showAssist]);
+    if (panel === "assist") setAssistMounted(true);
+  }, [panel]);
   // Composer prefill for "Ask AI about selection" from the formatting toolbar.
   const [assistPrefill, setAssistPrefill] = useState("");
-  const [showHistory, setShowHistory] = useState(false);
+  const share = useAnchor();
+  const more = useAnchor();
+  const attach = useAnchor();
   const [editor, setEditor] = useState<AiEditor | null>(null);
   const titleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Staged AI edits: a monotonic key re-polls the banner; `reviewing` holds the
@@ -2238,33 +2392,17 @@ function EditorPaneInner({
   const [reviewing, setReviewing] = useState<AiProposal[] | null>(null);
   const bumpProposals = () => setProposalRefresh((n) => n + 1);
   // The page's media/file blocks, reported by the editor on change; drives the
-  // paperclip indicator + attachments panel on the right of the topbar.
+  // paperclip menu in the header bar.
   const [attachments, setAttachments] = useState<ExtractedAttachment[]>([]);
-  const [showAttach, setShowAttach] = useState(false);
   const [attachPreview, setAttachPreview] = useState<ExtractedAttachment | null>(null);
   // Task metadata for this document: `undefined` while loading, `null` if the
   // document is not a task, otherwise the Task.
   const [task, setTask] = useState<Task | null | undefined>(undefined);
-  const [menuOpen, setMenuOpen] = useState(false);
-  // Transient toast for slash-command feedback (e.g. an AI 409/network error).
-  const [editorToast, setEditorToast] = useState<string | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const showToast = useCallback((msg: string) => {
-    setEditorToast(msg);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setEditorToast(null), 4000);
-  }, []);
-  useEffect(
-    () => () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-    },
-    [],
-  );
 
-  // Outgoing note references: the editor reports the current `selfnote:<id>` set
-  // on change; we debounce (~1s, same cadence as content persistence) and PUT
-  // the authoritative set to `/documents/:id/links`. Bumping `backlinksRefresh`
-  // re-fetches the panel so the "Outgoing links" subsection stays current.
+  // Outgoing note references: the editor reports the current `selfnote:<id>`
+  // set on change; we debounce (about 1s, the content persistence cadence) and
+  // PUT the authoritative set to `/documents/:id/links`. Bumping
+  // `backlinksRefresh` refetches the panel so "Outgoing links" stays current.
   const [backlinksRefresh, setBacklinksRefresh] = useState(0);
   const linksTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingLinks = useRef<ExtractedLink[] | null>(null);
@@ -2297,9 +2435,8 @@ function EditorPaneInner({
   );
 
   // Note-picker data source for `/link-note` and the `[[` / `@` triggers:
-  // recents (GET /documents) and title search via the link-search endpoint
-  // (GET /documents/link-search), scoped to this workspace and excluding the
-  // doc being edited. Membership is enforced server-side.
+  // recents (GET /documents) and title search via the link-search endpoint,
+  // scoped to this workspace and excluding the doc being edited.
   const linkNoteProvider = useMemo<LinkNoteProvider>(() => {
     const toLinkDoc = (d: Document): LinkNoteDoc => ({
       id: d.id,
@@ -2321,7 +2458,7 @@ function EditorPaneInner({
     };
   }, [doc.workspace_id, doc.id]);
 
-  // `/ai-summarize` runner — POST /ai/complete with intent "summarize".
+  // `/ai-summarize` runner: POST /ai/complete with intent "summarize".
   const summarize = useCallback(
     (context: string) =>
       api
@@ -2353,12 +2490,8 @@ function EditorPaneInner({
     return () => cancelAnimationFrame(raf);
   }, [autoFocus, editor, mode]);
 
-  // Escape closes whichever of these was opened last.
-  useEscape(() => setShowShares(false), showShares);
-  useEscape(() => setShowHistory(false), showHistory);
-  useEscape(() => setShowAssist(false), showAssist);
-  useEscape(() => setMenuOpen(false), menuOpen);
-  useEscape(() => setShowAttach(false), showAttach);
+  // Escape closes the side panel (popovers and menus handle their own).
+  useEscape(() => setPanel(null), panel !== null);
 
   // One-shot: does this server have an AI backend? (Silently false if not.)
   useEffect(() => {
@@ -2393,30 +2526,37 @@ function EditorPaneInner({
    * attachments, colours and highlights.
    *
    * Manual rather than automatic on open: even a targeted rewrite is an edit
-   * the user did not ask for, and doing it to every note on load is not a trade
-   * worth making.
+   * the user did not ask for.
    */
-  const [mathNotice, setMathNotice] = useState<string | null>(null);
   const renderMath = () => {
-    setMenuOpen(false);
+    more.close();
     if (!editor || mode !== "rw") return;
     try {
       const edits = findLiteralMathEdits(editor.document);
       const found = countEditedMath(edits);
       if (found === 0) {
-        setMathNotice("No literal math found in this page.");
+        toast("No literal math found in this page.");
         return;
       }
       // Reverse document order, so each replace leaves later targets valid.
       for (const edit of edits) editor.replaceBlocks(edit.target, edit.replacement);
-      setMathNotice(`Rendered ${found} formula${found === 1 ? "" : "s"}.`);
+      toast(`Rendered ${found} formula${found === 1 ? "" : "s"}.`);
     } catch {
-      setMathNotice("Couldn't convert this page.");
+      toast("Couldn’t convert this page.");
     }
   };
 
+  // W5: "Make task" lives in the page menu now, not in a strip of its own.
+  const makeTask = async () => {
+    more.close();
+    try {
+      setTask(await api.setTask(doc.id, {}));
+    } catch {
+      toast("Couldn’t make this page a task.");
+    }
+  };
   const removeTask = async () => {
-    setMenuOpen(false);
+    more.close();
     await api.deleteTask(doc.id).catch(() => undefined);
     setTask(null);
   };
@@ -2440,170 +2580,110 @@ function EditorPaneInner({
     [connection],
   );
 
-  // Keyboard shortcut: ⌘/Ctrl+⇧+H opens Version history (mirrors the header item).
+  // Keyboard shortcut: Ctrl/Cmd+Shift+H toggles Version history.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === "h" || e.key === "H")) {
         e.preventDefault();
-        setShowHistory((v) => !v);
+        setPanel((cur) => (cur === "history" ? null : "history"));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  return (
-    <div className="editor-pane">
-      <div className="topbar">
-        {/*
-          Only *other* editors are chipped. A permanent chip for the local user
-          answered a question nobody asks, and gave no way to tell whose name it
-          was. `user` still carries a generated name and colour because Yjs
-          awareness needs them to paint remote cursors.
-        */}
-        <PresenceChips connection={connection} />
-        {/*
-          Quiet while everything is fine: a dot with a tooltip. Words only
-          when sync needs attention, which is the only time they say anything.
-        */}
-        <span
-          className={status === "connected" ? "status ok" : "status"}
-          title={STATUS_LABEL[status]}
-          role="status"
+  const actions = (
+    <>
+      {/*
+        Only *other* editors are chipped: a chip for the local user answered a
+        question nobody asks. `user` still carries a generated name and colour
+        because Yjs awareness needs them to paint remote cursors.
+      */}
+      <PresenceChips connection={connection} />
+      {/* Quiet while everything is fine: a dot with a tooltip. Words only when
+          sync needs attention, which is the only time they say anything. */}
+      <span className="status" title={STATUS_LABEL[status]} role="status">
+        <span className="dot" style={{ background: STATUS_COLOR[status] }} />
+        {status !== "connected" && <span className="status-label">{STATUS_LABEL[status]}</span>}
+      </span>
+      {attachments.length > 0 && (
+        <Button
+          variant="ghost"
+          icon="paperclip"
+          pressed={attach.open}
+          title="Files attached to this page"
+          aria-label={`${attachments.length} attached files`}
+          aria-haspopup="menu"
+          onClick={attach.toggle}
         >
-          <span className="dot" style={{ background: STATUS_COLOR[status] }} />
-          {status !== "connected" && <span className="status-label">{STATUS_LABEL[status]}</span>}
-        </span>
-        <div className="topbar-right">
-          {attachments.length > 0 && (
-            <div className="page-menu">
-              <button
-                className={showAttach ? "toggle on" : "toggle"}
-                title="Files attached to this page"
-                aria-label={`${attachments.length} attached files`}
-                onClick={() => setShowAttach((v) => !v)}
-              >
-                <Icon name="paperclip" size={15} /> {attachments.length}
-              </button>
-              {showAttach && (
-                <>
-                  <div className="page-menu-scrim" onClick={() => setShowAttach(false)} />
-                  <div className="page-menu-pop attach-pop">
-                    {attachments.map((a, i) => (
-                      <button
-                        key={`${a.url}-${i}`}
-                        className="page-menu-item attach-item"
-                        onClick={() => {
-                          setShowAttach(false);
-                          setAttachPreview(a);
-                        }}
-                      >
-                        <Icon name={ATTACH_ICON[attachmentPreviewKind(a)]} size={15} />
-                        <span className="attach-item-name">{a.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-          {ai?.available && (
-            <NoteAiActions editor={editor as unknown as ActionEditor | null} docId={doc.id} />
-          )}
-          {ai?.available && (
-            <button
-              className={showAssist ? "toggle on" : "toggle"}
-              onClick={() => setShowAssist((v) => !v)}
-              aria-label="Assist"
-              title="Assist"
-            >
-              <Icon name="sparkles" size={15} /> <span className="toggle-label">Assist</span>
-            </button>
-          )}
-          <button
-            className={showHistory ? "toggle on" : "toggle"}
-            title={`Version history (${MOD}Shift+H)`}
-            aria-label="Version history"
-            onClick={() => setShowHistory((v) => !v)}
-          >
-            <Icon name="clock" size={15} /> <span className="toggle-label">History</span>
-          </button>
-          <button
-            className={showShares ? "toggle on" : "toggle"}
-            aria-label="Share"
-            title="Share"
-            onClick={() => setShowShares((v) => !v)}
-          >
-            <Icon name="share-2" size={15} /> <span className="toggle-label">Share</span>
-          </button>
-          <div className="page-menu">
-            <button
-              className="toggle"
-              title="Page menu"
-              aria-label="Page menu"
-              onClick={() => setMenuOpen((v) => !v)}
-            >
-              <Icon name="more-horizontal" size={16} />
-            </button>
-            {menuOpen && (
-              <>
-                <div className="page-menu-scrim" onClick={() => setMenuOpen(false)} />
-                <div className="page-menu-pop">
-                  {mode === "rw" && (
-                    <button className="page-menu-item" onClick={renderMath}>
-                      Render math
-                    </button>
-                  )}
-                  {task && (
-                    <button className="page-menu-item danger" onClick={removeTask}>
-                      Remove task
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <LabelBar
-        docId={doc.id}
-        workspaceId={doc.workspace_id}
-        shown={labelsShown}
-        aiAvailable={!!ai?.available}
-        editor={editor as unknown as Parameters<typeof LabelBar>[0]["editor"]}
-        /*
-          Promoting a page is page metadata, so it belongs with the labels
-          rather than in a bordered row of its own: that row's entire content,
-          for every page that is not a task, was this one button. `undefined`
-          means the task lookup is still in flight, so neither is shown yet.
-        */
-        trailing={task === null ? <MakeTaskButton docId={doc.id} onChange={setTask} /> : null}
-      />
-
-      {task && <TaskControls docId={doc.id} task={task} onChange={setTask} />}
-
-      {mathNotice && (
-        <div className="page-notice" onClick={() => setMathNotice(null)}>
-          {mathNotice}
-        </div>
+          {attachments.length}
+        </Button>
       )}
-
-      {showShares && <ShareAnalyticsPanel docId={doc.id} />}
-
-      <AiProposalBanner
-        docId={doc.id}
-        refreshKey={proposalRefresh}
-        onReview={(proposals) => setReviewing(proposals)}
+      {ai?.available && (
+        <NoteAiActions editor={editor as unknown as ActionEditor | null} docId={doc.id} />
+      )}
+      {ai?.available && (
+        <Button
+          variant="ghost"
+          icon="sparkles"
+          pressed={panel === "assist"}
+          onClick={() => togglePanel("assist")}
+          aria-label="Assist"
+          title="Assist"
+        >
+          <span className="btn-label">Assist</span>
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        icon="share-2"
+        pressed={share.open}
+        aria-label="Share"
+        title="Share"
+        aria-haspopup="dialog"
+        onClick={share.toggle}
+      >
+        <span className="btn-label">Share</span>
+      </Button>
+      <Button
+        variant="ghost"
+        icon="clock"
+        pressed={panel === "history"}
+        title={`Version history (${MOD}Shift+H)`}
+        aria-label="Version history"
+        onClick={() => togglePanel("history")}
+      >
+        <span className="btn-label">History</span>
+      </Button>
+      <IconButton
+        icon="more-horizontal"
+        label="Page menu"
+        pressed={more.open}
+        aria-haspopup="menu"
+        onClick={more.toggle}
       />
+    </>
+  );
 
-      <div className="editor-body">
+  return (
+    <div className="view">
+      <HeaderBar actions={actions}>
+        <PageIdentity
+          doc={doc}
+          crumbs={crumbs}
+          onOpenPage={onOpenPage}
+          onRename={onRename}
+          canRename={mode === "rw"}
+        />
+      </HeaderBar>
+
+      <div className="view-body">
         <div
-          className="editor-scroll"
+          className="view-scroll"
           onClickCapture={(e) => {
             const a = (e.target as HTMLElement).closest("a");
-            // Note references use the `selfnote:<id>` scheme — intercept them so
-            // they route in-app instead of the browser/OS opening the URL.
+            // Note references use the `selfnote:<id>` scheme: intercept them
+            // so they route in-app instead of the browser opening the URL.
             const m = a?.getAttribute("href")?.match(/^selfnote:([\w-]+)$/);
             if (m) {
               e.preventDefault();
@@ -2612,72 +2692,134 @@ function EditorPaneInner({
             }
           }}
         >
-          <CollaborativeEditor
-            connection={connection}
-            user={user}
-            theme={theme}
-            onFirstHeadingChange={onFirstHeadingChange}
-            onEditorReady={(e) => setEditor(e as unknown as AiEditor)}
-            linkNoteProvider={linkNoteProvider}
-            onNavigateToDoc={onOpenPage}
-            onLinksChange={onLinksChange}
-            onAttachmentsChange={setAttachments}
-            aiFeatures={ai?.features}
-            summarize={ai?.available ? summarize : undefined}
-            onError={showToast}
-            uploadFile={(f) => api.uploadFile(doc.workspace_id, f, doc.id)}
-            onAskAi={
-              ai?.available
-                ? (selection) => {
-                    setAssistPrefill(
-                      selection.trim()
-                        ? `About this passage:\n> ${selection.trim().replace(/\n/g, "\n> ")}\n\n`
-                        : "",
-                    );
-                    setShowAssist(true);
-                  }
-                : undefined
-            }
-          />
-          {editorToast && <div className="editor-toast">{editorToast}</div>}
-          {childPages.length > 0 && (
-            <div className="subpages">
-              <div className="subpages-title">Sub-pages</div>
-              {childPages.map((c) => (
-                <button key={c.id} className="subpage-link" onClick={() => onOpenPage(c.id)}>
-                  <span className="subpage-icon"><Icon name="file-text" size={15} /></span>
-                  {c.title || "Untitled"}
-                </button>
-              ))}
+          <div className="column doc">
+            <AiProposalBanner
+              docId={doc.id}
+              refreshKey={proposalRefresh}
+              onReview={(proposals) => setReviewing(proposals)}
+            />
+            <div className="page-meta">
+              <LabelBar
+                docId={doc.id}
+                workspaceId={doc.workspace_id}
+                shown={labelsShown}
+                aiAvailable={!!ai?.available}
+                editor={editor as unknown as Parameters<typeof LabelBar>[0]["editor"]}
+              />
+              {task && <TaskControls docId={doc.id} task={task} onChange={setTask} />}
             </div>
-          )}
-          <BacklinksPanel docId={doc.id} refreshKey={backlinksRefresh} onOpen={onOpenPage} />
+            <CollaborativeEditor
+              connection={connection}
+              user={user}
+              theme={theme}
+              onFirstHeadingChange={onFirstHeadingChange}
+              onEditorReady={(e) => setEditor(e as unknown as AiEditor)}
+              linkNoteProvider={linkNoteProvider}
+              onNavigateToDoc={onOpenPage}
+              onLinksChange={onLinksChange}
+              onAttachmentsChange={setAttachments}
+              aiFeatures={ai?.features}
+              summarize={ai?.available ? summarize : undefined}
+              onError={toast}
+              uploadFile={(f) => api.uploadFile(doc.workspace_id, f, doc.id)}
+              onAskAi={
+                ai?.available
+                  ? (selection) => {
+                      setAssistPrefill(
+                        selection.trim()
+                          ? `About this passage:\n> ${selection.trim().replace(/\n/g, "\n> ")}\n\n`
+                          : "",
+                      );
+                      setPanel("assist");
+                    }
+                  : undefined
+              }
+            />
+            {childPages.length > 0 && (
+              <section className="doc-section">
+                <div className="doc-section-title">Sub-pages</div>
+                {childPages.map((c) => (
+                  <button key={c.id} className="doc-page-link" onClick={() => onOpenPage(c.id)}>
+                    <span className="doc-page-icon">
+                      {c.icon || <Icon name="file-text" size={16} />}
+                    </span>
+                    {c.title || "Untitled"}
+                  </button>
+                ))}
+              </section>
+            )}
+            <BacklinksPanel docId={doc.id} refreshKey={backlinksRefresh} onOpen={onOpenPage} />
+          </div>
         </div>
-        {(showAssist || assistMounted) && ai && (
+        {assistMounted && ai && (
           <AssistPanel
-            hidden={!showAssist}
+            hidden={panel !== "assist"}
             editor={editor}
             status={ai}
             docId={doc.id}
             workspaceId={doc.workspace_id}
             prefill={assistPrefill}
-            onClose={() => setShowAssist(false)}
+            onClose={() => setPanel(null)}
             onStaged={(proposal) => {
               bumpProposals();
               setReviewing([proposal]);
             }}
           />
         )}
-        {showHistory && (
+        {panel === "history" && (
           <HistoryPanel
             docId={doc.id}
             theme={theme}
             canWrite={mode === "rw"}
-            onClose={() => setShowHistory(false)}
+            onClose={() => setPanel(null)}
             onRestored={applyRestore}
           />
         )}
       </div>
+
+      {share.open && (
+        <Popover anchor={share.anchor} onClose={share.close} align="end" label="Share" width={400}>
+          <ShareContent docId={doc.id} />
+        </Popover>
+      )}
+
+      {more.open && (
+        <Menu anchor={more.anchor} onClose={more.close} align="end" label="Page menu">
+          {mode === "rw" && task === null && (
+            <MenuItem icon="check-square" onClick={() => void makeTask()}>
+              Make this a task
+            </MenuItem>
+          )}
+          {mode === "rw" && (
+            <MenuItem icon="edit-3" onClick={renderMath}>
+              Render math
+            </MenuItem>
+          )}
+          {task && (
+            <MenuItem icon="x" danger onClick={() => void removeTask()}>
+              Remove task
+            </MenuItem>
+          )}
+          {mode !== "rw" && !task && <div className="menu-label">Nothing to change here.</div>}
+        </Menu>
+      )}
+
+      {attach.open && (
+        <Menu anchor={attach.anchor} onClose={attach.close} align="end" label="Attached files">
+          {attachments.map((a, i) => (
+            <MenuItem
+              key={`${a.url}-${i}`}
+              icon={ATTACH_ICON[attachmentPreviewKind(a)]}
+              onClick={() => {
+                attach.close();
+                setAttachPreview(a);
+              }}
+            >
+              {a.name}
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
 
       {reviewing && (
         <AiDiffPreview
@@ -2739,20 +2881,27 @@ function SharedEditor({
 
   return (
     <div className="shared-view">
-      <div className="shared-bar">
+      <HeaderBar
+        actions={
+          <IconButton
+            icon={theme === "light" ? "moon" : "sun"}
+            label={theme === "light" ? "Switch to dark" : "Switch to light"}
+            onClick={onToggleTheme}
+          />
+        }
+      >
         <span className="brand">selfnote</span>
-        <span className="shared-tag">Shared page · {editable ? "editable" : "read-only"}</span>
-        <button className="icon-btn" onClick={onToggleTheme} aria-label="Toggle theme">
-          <Icon name={theme === "light" ? "moon" : "sun"} size={18} />
-        </button>
-      </div>
-      <div className="editor-scroll">
-        <CollaborativeEditor
-          connection={connection}
-          user={user}
-          theme={theme}
-          editable={editable}
-        />
+        <span className="bar-count">Shared page · {editable ? "can edit" : "read only"}</span>
+      </HeaderBar>
+      <div className="view-scroll">
+        <div className="column doc">
+          <CollaborativeEditor
+            connection={connection}
+            user={user}
+            theme={theme}
+            editable={editable}
+          />
+        </div>
       </div>
     </div>
   );

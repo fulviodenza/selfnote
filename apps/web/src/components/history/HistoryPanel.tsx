@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Checkpoint, type CheckpointKind } from "../../api";
 import { HistoryEntry } from "./HistoryEntry";
 import { HistoryPreview } from "./HistoryPreview";
-import { Icon } from "../../Icon";
+import { Button, Chip, SidePanel } from "../../ui";
 
 const PAGE = 50;
 
@@ -134,33 +134,24 @@ export function HistoryPanel({
   };
 
   return (
-    <aside className="assist history-panel">
-      <div className="assist-head">
-        <div className="assist-brand">
-          <span className="assist-spark"><Icon name="clock" size={16} /></span>
-          <span className="assist-title">Version history</span>
-        </div>
-        <div className="assist-head-right">
-          {canWrite && (
-            <button className="assist-clear" onClick={saveVersion} disabled={saving}>
-              {saving ? "Saving…" : "Save version"}
-            </button>
-          )}
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
-            <Icon name="x" size={16} />
-          </button>
-        </div>
-      </div>
-
+    <SidePanel
+      title="Version history"
+      icon="clock"
+      className="history-panel"
+      onClose={onClose}
+      actions={
+        canWrite && (
+          <Button variant="ghost" onClick={saveVersion} disabled={saving}>
+            {saving ? "Saving…" : "Save version"}
+          </Button>
+        )
+      }
+    >
       <div className="history-filters">
         {FILTERS.map((f) => (
-          <button
-            key={f.value}
-            className={filter === f.value ? "chip on" : "chip"}
-            onClick={() => setFilter(f.value)}
-          >
+          <Chip key={f.value} on={filter === f.value} onClick={() => setFilter(f.value)}>
             {f.label}
-          </button>
+          </Chip>
         ))}
       </div>
 
@@ -200,6 +191,6 @@ export function HistoryPanel({
           onError={setError}
         />
       )}
-    </aside>
+    </SidePanel>
   );
 }

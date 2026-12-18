@@ -60,7 +60,7 @@ export function VoiceSettingsCard() {
   return (
     <div className="conn-list">
       <div className="conn-list-title">My writing voice</div>
-      <p className="conn-intro" style={{ margin: "0 0 12px" }}>
+      <p className="conn-intro">
         Paste 1–3 paragraphs of your own writing. It grounds the “Rewrite in my voice” note action
         so rewrites sound like you. Leave it empty for a generic clarity rewrite.
       </p>

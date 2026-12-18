@@ -96,7 +96,7 @@ export function CalendarFeedCard({ workspaceId }: { workspaceId: string }) {
   return (
     <div className="conn-list">
       <div className="conn-list-title">Calendar feed</div>
-      <p className="conn-intro" style={{ margin: "0 0 12px" }}>
+      <p className="conn-intro">
         Subscribe your calendar (Google, Apple, Outlook) to a read-only feed of this workspace’s
         tasks with a due date. Tasks appear as events and update in place when you edit them.
       </p>
@@ -112,18 +112,18 @@ export function CalendarFeedCard({ workspaceId }: { workspaceId: string }) {
           {freshUrl ? (
             <div className="conn-fresh">
               <div className="conn-fresh-label">
-                Copy this feed URL now — the token in it is shown only once.
+                Copy this feed URL now. The token in it is shown only once.
               </div>
               <code className="conn-token">{freshUrl}</code>
               <div className="conn-fresh-actions">
-                <button onClick={() => copy(freshUrl)}>{copied ? "Copied" : "Copy URL"}</button>
-                <button onClick={() => void openExternal(webcalUrl(feed.url ?? ""))}>
+                <button className="btn btn-secondary" onClick={() => copy(freshUrl)}>{copied ? "Copied" : "Copy URL"}</button>
+                <button className="btn btn-secondary" onClick={() => void openExternal(webcalUrl(feed.url ?? ""))}>
                   Add to calendar
                 </button>
               </div>
             </div>
           ) : (
-            <div className="conn-row" style={{ borderBottom: "none" }}>
+            <div className="conn-row">
               <div className="conn-row-main">
                 <span className="conn-row-name">Feed enabled</span>
                 <span className="conn-row-meta">
@@ -141,18 +141,18 @@ export function CalendarFeedCard({ workspaceId }: { workspaceId: string }) {
             </div>
           )}
 
-          <div className="conn-fresh-actions" style={{ marginTop: 4 }}>
-            <button onClick={issue} disabled={busy}>
+          <div className="conn-fresh-actions">
+            <button className="btn btn-secondary" onClick={issue} disabled={busy}>
               {busy ? "…" : "Rotate"}
             </button>
-            <button className="conn-revoke" onClick={disable} disabled={busy}>
+            <button className="btn btn-danger" onClick={disable} disabled={busy}>
               Disable
             </button>
           </div>
         </>
       )}
 
-      {error ? <div className="conn-error" style={{ marginTop: 8 }}>{error}</div> : null}
+      {error ? <div className="conn-error">{error}</div> : null}
     </div>
   );
 }

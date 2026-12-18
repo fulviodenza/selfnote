@@ -14,8 +14,9 @@
  * the currently-open doc is highlighted. Styling follows the "Ink & Paper"
  * tokens in styles.css.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type WorkspaceGraph, type DocumentRef } from "./api";
+import { EmptyState, ErrorState, HeaderBar, SegmentedControl, ViewTitle } from "./ui";
 
 interface SimNode {
   id: string;
@@ -48,12 +49,10 @@ export function GraphView({
   workspaceId,
   activeId,
   onOpen,
-  onClose,
 }: {
   workspaceId: string;
   activeId: string | null;
   onOpen: (id: string) => void;
-  onClose: () => void;
 }) {
   const [graph, setGraph] = useState<WorkspaceGraph | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +73,7 @@ export function GraphView({
     }
   };
 
-  useEffect(() => {
+  const load = useCallback(() => {
     let alive = true;
     setGraph(null);
     setError(null);
@@ -86,42 +85,51 @@ export function GraphView({
       alive = false;
     };
   }, [workspaceId]);
+  useEffect(load, [load]);
 
+  /*
+   * Full bleed under the header bar (W8). No Close button: a view is a place
+   * you leave by going somewhere else.
+   */
   return (
-    <div className="graph-view">
-      <div className="graph-bar">
-        <span className="graph-bar-title">Graph</span>
-        <span className="graph-mode">
-          <button
-            className={mode === "2d" ? "graph-mode-btn on" : "graph-mode-btn"}
-            onClick={() => switchMode("2d")}
-          >
-            2D
-          </button>
-          <button
-            className={mode === "3d" ? "graph-mode-btn on" : "graph-mode-btn"}
-            onClick={() => switchMode("3d")}
-          >
-            3D
-          </button>
-        </span>
-        <span className="graph-bar-hint">
-          {mode === "3d"
-            ? "Drag to orbit · ⇧drag to pan · scroll to zoom · click a node to open"
-            : "Drag to pan · scroll to zoom · click a node to open"}
-        </span>
-        <button className="toggle" onClick={onClose}>
-          Close
-        </button>
-      </div>
+    <div className="view">
+      <HeaderBar
+        actions={
+          <SegmentedControl
+            label="Graph mode"
+            value={mode}
+            onChange={switchMode}
+            options={[
+              { value: "2d", label: "2D" },
+              { value: "3d", label: "3D" },
+            ]}
+          />
+        }
+      >
+        <ViewTitle
+          count={graph ? `${graph.nodes.length} page${graph.nodes.length === 1 ? "" : "s"}` : undefined}
+        >
+          Graph
+        </ViewTitle>
+      </HeaderBar>
       {error ? (
-        <div className="center-msg">{error}</div>
+        <ErrorState message={`Couldn’t build the graph. ${error}`} onRetry={load} />
       ) : !graph ? (
         <div className="center-msg">Building graph…</div>
       ) : graph.nodes.length === 0 ? (
-        <div className="center-msg">No notes to graph yet.</div>
+        <EmptyState title="No pages to graph yet." />
       ) : (
-        <GraphCanvas graph={graph} activeId={activeId} mode={mode} onOpen={onOpen} />
+        <GraphCanvas
+          graph={graph}
+          activeId={activeId}
+          mode={mode}
+          onOpen={onOpen}
+          hint={
+            mode === "3d"
+              ? "Drag to orbit, Shift and drag to pan, scroll to zoom, click a page to open it"
+              : "Drag to pan, scroll to zoom, click a page to open it"
+          }
+        />
       )}
     </div>
   );
@@ -153,13 +161,18 @@ function GraphCanvas({
   activeId,
   mode,
   onOpen,
+  hint,
 }: {
   graph: WorkspaceGraph;
   activeId: string | null;
   mode: GraphMode;
   onOpen: (id: string) => void;
+  hint: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // The node under the pointer: its label always shows, even when it would
+  // collide with another one at rest.
+  const hover = useRef<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   // Build the simulation model once per graph payload. Seed positions on a
@@ -331,6 +344,8 @@ function GraphCanvas({
       const linkColor = accent;
       const nodeColor = token("--faint", "#9a9ea6");
       const labelColor = token("--fg", "#1b1d22");
+      // Canvas text cannot read CSS variables, so resolve the sans here.
+      const fontFamily = token("--font-sans", "system-ui, sans-serif");
 
       const byIdProj = new Map(projections.map(({ n, p }) => [n.id, p] as const));
       const depthAlpha = (depth: number) =>
@@ -359,10 +374,20 @@ function GraphCanvas({
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
 
-      // Nodes + labels (labels only when close enough to read in 3D).
+      // Nodes, then labels (labels only when close enough to read in 3D).
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       projected.current = [];
+      const labels: Array<{
+        text: string;
+        x: number;
+        y: number;
+        px: number;
+        alpha: number;
+        rank: number;
+        active: boolean;
+        pinned: boolean;
+      }> = [];
       for (const { n, p } of projections) {
         const active = n.id === activeId;
         const r = Math.max(1.5, (active ? NODE_R + 2 : NODE_R) * (mode === "2d" ? scale : p.k));
@@ -377,13 +402,43 @@ function GraphCanvas({
           ctx.stroke();
         }
         const fontPx = mode === "2d" ? 12 * scale : 12 * p.k;
-        if (fontPx >= 7 || active) {
-          ctx.font = `${Math.min(14, fontPx)}px var(--font-sans, system-ui)`;
+        const hovered = n.id === hover.current;
+        if (fontPx >= 7 || active || hovered) {
           const label = (n.icon ? `${n.icon} ` : "") + (n.title || "Untitled");
-          ctx.fillStyle = active ? accent : labelColor;
-          ctx.fillText(label.length > 28 ? `${label.slice(0, 27)}…` : label, p.px, p.py + r + 4);
+          labels.push({
+            text: label.length > 28 ? `${label.slice(0, 27)}…` : label,
+            x: p.px,
+            y: p.py + r + 4,
+            px: Math.max(11, Math.min(14, fontPx)),
+            alpha: active || hovered ? 1 : depthAlpha(p.depth),
+            // Hovered and active first, then the nearest (3D) or biggest. The
+            // two pinned ranks sit below anything a size or depth can produce
+            // (a 2D rank is the negated font size, so it is negative too).
+            rank: hovered ? -Infinity : active ? -1e9 : mode === "3d" ? p.depth : -fontPx,
+            active,
+            pinned: active || hovered,
+          });
         }
         projected.current.push({ id: n.id, sx: p.px, sy: p.py, r, depth: p.depth });
+      }
+
+      /*
+       * Labels never overlap at rest (W8): place them in rank order and skip
+       * any that would collide with one already placed. The open page and the
+       * hovered node always show theirs: they are placed first and never skipped.
+       */
+      labels.sort((a, b) => a.rank - b.rank);
+      const placed: Array<{ l: number; r: number; t: number; b: number }> = [];
+      for (const lb of labels) {
+        ctx.font = `${lb.active ? 600 : 400} ${lb.px}px ${fontFamily}`;
+        const w = ctx.measureText(lb.text).width;
+        const box = { l: lb.x - w / 2 - 2, r: lb.x + w / 2 + 2, t: lb.y - 1, b: lb.y + lb.px + 2 };
+        const hit = placed.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t);
+        if (hit && !lb.pinned) continue;
+        placed.push(box);
+        ctx.globalAlpha = lb.alpha;
+        ctx.fillStyle = lb.active ? accent : labelColor;
+        ctx.fillText(lb.text, lb.x, lb.y);
       }
       ctx.globalAlpha = 1;
       raf = requestAnimationFrame(step);
@@ -403,8 +458,30 @@ function GraphCanvas({
     drag.current = { x: e.clientX, y: e.clientY, moved: false, pan: e.shiftKey };
     (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
   };
+  const nodeAt = (clientX: number, clientY: number): Projected | null => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    let hit: Projected | null = null;
+    for (const p of projected.current) {
+      const dx = p.sx - px;
+      const dy = p.sy - py;
+      const tol = Math.max(HIT_R, p.r + 6);
+      if (dx * dx + dy * dy <= tol * tol && (!hit || p.depth < hit.depth)) {
+        hit = p;
+      }
+    }
+    return hit;
+  };
   const onPointerMove = (e: React.PointerEvent) => {
-    if (!drag.current) return;
+    if (!drag.current) {
+      const hit = nodeAt(e.clientX, e.clientY);
+      hover.current = hit?.id ?? null;
+      if (canvasRef.current) canvasRef.current.style.cursor = hit ? "pointer" : "";
+      return;
+    }
     const dx = e.clientX - drag.current.x;
     const dy = e.clientY - drag.current.y;
     if (Math.abs(dx) > 2 || Math.abs(dy) > 2) drag.current.moved = true;
@@ -425,19 +502,7 @@ function GraphCanvas({
     if (!d || d.moved) return;
     // A click (no drag): open the node under the cursor, nearest-in-depth on
     // overlap. Hit test against last frame's projected positions.
-    const canvas = canvasRef.current!;
-    const rect = canvas.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
-    let hit: Projected | null = null;
-    for (const p of projected.current) {
-      const dx = p.sx - px;
-      const dy = p.sy - py;
-      const tol = Math.max(HIT_R, p.r + 6);
-      if (dx * dx + dy * dy <= tol * tol && (!hit || p.depth < hit.depth)) {
-        hit = p;
-      }
-    }
+    const hit = nodeAt(e.clientX, e.clientY);
     if (hit) onOpen(hit.id);
   };
   const onWheel = (e: React.WheelEvent) => {
@@ -470,7 +535,11 @@ function GraphCanvas({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onWheel={onWheel}
+        onPointerLeave={() => {
+          hover.current = null;
+        }}
       />
+      <div className="graph-hint">{hint}</div>
     </div>
   );
 }

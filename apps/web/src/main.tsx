@@ -22,7 +22,7 @@ class AppErrorBoundary extends React.Component<
         <div className="fatal">
           <b>Something went wrong.</b>
           <div>{String(this.state.error)}</div>
-          <button className="fatal-reload" onClick={() => window.location.reload()}>
+          <button className="btn btn-primary fatal-reload" onClick={() => window.location.reload()}>
             Reload Selfnote
           </button>
         </div>
