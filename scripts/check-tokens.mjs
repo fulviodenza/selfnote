@@ -66,6 +66,20 @@ const CSS_EDITOR = {
   "--danger-wash": "dangerWash",
   "--surface-sunken": "surfaceSunken",
 };
+const CSS_SITE = {
+  "--paper": "paper",
+  "--surface": "surface",
+  "--surface-sunken": "surfaceSunken",
+  "--ink": "ink",
+  "--ink-soft": "inkSoft",
+  "--ink-faint": "inkFaint",
+  "--hairline": "hairline",
+  "--accent": "accent",
+  "--accent-pressed": "accentPressed",
+  "--accent-wash": "accentWash",
+  "--live": "live",
+  "--on-accent": "onAccent",
+};
 const TS_KEYS = Object.fromEntries(Object.keys(tokens.light).map((k) => [k, k]));
 
 const COPIES = [
@@ -77,6 +91,20 @@ const COPIES = [
       { start: ':root[data-theme="dark"] {', theme: "dark", map: CSS_WEB },
     ],
     extra: [{ start: ":root {", name: "--scrim", value: tokens.scrim }, { start: ":root {", name: "--shadow-floating", value: tokens.shadowFloating }],
+  },
+  {
+    // The website follows the system theme, so its dark set sits in a media query.
+    file: "apps/website/assets/site.css",
+    style: "css",
+    blocks: [
+      { start: ":root {", theme: "light", map: CSS_SITE },
+      { start: "@media (prefers-color-scheme: dark) {\n  :root {", theme: "dark", map: CSS_SITE },
+    ],
+    extra: [
+      { start: ":root {", name: "--scrim", value: tokens.scrim },
+      { start: ":root {", name: "--shadow-floating", value: tokens.shadowFloating },
+      ...Object.entries(tokens.radius).map(([k, v]) => ({ start: ":root {", name: `--radius-${k}`, value: `${v}px` })),
+    ],
   },
   {
     file: "apps/mobile/src/theme.ts",
