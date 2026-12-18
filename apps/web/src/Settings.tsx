@@ -4,7 +4,7 @@
  * menu, the separate Connections and Import modals, and the Help link that
  * left the app.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "./api";
 import { ConnectionsSection } from "./Connections";
 import { BulkLabelButton } from "./LabelBar";
@@ -46,6 +46,15 @@ export function SettingsDialog({
   onPickVault: () => void;
 }) {
   const [section, setSection] = useState<SettingsSection>(initial);
+  /*
+   * Connections stays mounted once opened. It shows a new token or calendar
+   * address exactly once, and unmounting it on a section change threw that
+   * away before it could be copied.
+   */
+  const [connectionsSeen, setConnectionsSeen] = useState(initial === "connections");
+  useEffect(() => {
+    if (section === "connections") setConnectionsSeen(true);
+  }, [section]);
   const current = SECTIONS.find((s) => s.id === section)!;
 
   return (
@@ -88,7 +97,11 @@ export function SettingsDialog({
               </p>
             </div>
           )}
-          {section === "connections" && <ConnectionsSection workspaceId={workspaceId} />}
+          {connectionsSeen && (
+            <div hidden={section !== "connections"}>
+              <ConnectionsSection workspaceId={workspaceId} />
+            </div>
+          )}
           {section === "import" && (
             <>
               <div className="settings-group">

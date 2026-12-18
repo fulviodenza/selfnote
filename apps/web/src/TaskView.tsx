@@ -53,23 +53,33 @@ export function TaskView({
   const [filter, setFilter] = useState<Filter>("all");
   const [doneOpen, setDoneOpen] = useState(false);
 
+  /*
+   * Every task is loaded once and the status filter is applied here. A filter
+   * change then needs no request: it cannot fail, cannot race an earlier one,
+   * and the open count in the header stays the count of all open tasks.
+   */
   const load = useCallback(async () => {
     setError(null);
     try {
-      const status = filter === "all" ? undefined : [filter];
-      setTasks(await api.listTasks({ workspace_id: workspaceId, status, sort: "due_at" }));
+      setTasks(await api.listTasks({ workspace_id: workspaceId, sort: "due_at" }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
-  }, [workspaceId, filter]);
+  }, [workspaceId]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const grouped = useMemo(() => (tasks ? groupTasks(tasks) : null), [tasks]);
-  // Filtering to Done means wanting to see them: the group starts open.
-  const showDone = doneOpen || filter === "done";
+  const visible = useMemo(
+    () => (tasks && filter !== "all" ? tasks.filter((t) => t.status === filter) : tasks),
+    [tasks, filter],
+  );
+  const grouped = useMemo(() => (visible ? groupTasks(visible) : null), [visible]);
+  // Filtering to Done means wanting to see them: the group is open and its
+  // header is a plain label, since there is nothing else to fold it for.
+  const doneOnly = filter === "done";
+  const showDone = doneOpen || doneOnly;
   const openCount = tasks ? tasks.filter((t) => t.status !== "done").length : null;
 
   const toggleDone = async (task: Task) => {
@@ -96,9 +106,9 @@ export function TaskView({
           <div className="column">
             {error && !tasks ? (
               <ErrorState message={`Couldn’t load tasks. ${error}`} onRetry={() => void load()} />
-            ) : tasks == null ? (
+            ) : tasks == null || visible == null ? (
               <SkeletonRows count={6} />
-            ) : tasks.length === 0 ? (
+            ) : visible.length === 0 ? (
               filter === "all" ? (
                 <EmptyState
                   title="No tasks yet. Any page can become one from its page menu."
@@ -127,15 +137,22 @@ export function TaskView({
 
                 {grouped!.get("done")!.length > 0 && (
                   <section className="list-group">
-                    <button
-                      className="list-group-head"
-                      aria-expanded={showDone}
-                      onClick={() => setDoneOpen((v) => !v)}
-                    >
-                      <Icon name={showDone ? "chevron-down" : "chevron-right"} size={12} />
-                      {GROUP_LABEL.done}
-                      <span className="list-group-count">{grouped!.get("done")!.length}</span>
-                    </button>
+                    {doneOnly ? (
+                      <div className="list-group-head">
+                        {GROUP_LABEL.done}
+                        <span className="list-group-count">{grouped!.get("done")!.length}</span>
+                      </div>
+                    ) : (
+                      <button
+                        className="list-group-head"
+                        aria-expanded={showDone}
+                        onClick={() => setDoneOpen((v) => !v)}
+                      >
+                        <Icon name={showDone ? "chevron-down" : "chevron-right"} size={12} />
+                        {GROUP_LABEL.done}
+                        <span className="list-group-count">{grouped!.get("done")!.length}</span>
+                      </button>
+                    )}
                     {showDone &&
                       grouped!
                         .get("done")!

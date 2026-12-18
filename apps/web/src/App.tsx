@@ -523,8 +523,7 @@ function AppRoot() {
         : null
       : VIEW_NAMES[view];
   useEffect(() => {
-    if (!authed) return;
-    setDesktopTitle(windowTitle ? `${windowTitle} - Selfnote` : "Selfnote");
+    setDesktopTitle(authed && windowTitle ? `${windowTitle} - Selfnote` : "Selfnote");
   }, [windowTitle, authed]);
 
   // Ctrl/Cmd+K search palette.
@@ -767,6 +766,16 @@ function LoginScreen({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // The form is noValidate so errors show under their own field, which also
+    // switches off the browser's checks. They are made here instead.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setErrs({ email: "Enter a valid email address." });
+      return;
+    }
+    if (!password) {
+      setErrs({ password: "Enter your password." });
+      return;
+    }
     if (mode === "register" && password.length < 8) {
       setErrs({ password: "Use at least 8 characters." });
       return;
@@ -1172,12 +1181,21 @@ function ShelfView({
   // Two-step "Delete forever": the first click arms the row, the second deletes.
   const [armed, setArmed] = useState<string | null>(null);
 
+  // Whether a list is already on screen: a failed reload then keeps it and
+  // says so in a toast, since the error state only replaces an empty view.
+  const loaded = useRef(false);
   const load = useCallback(() => {
     setErr(null);
     api
       .listDocuments(workspaceId, shelf === "archive" ? "archived" : "trashed")
-      .then(setDocs)
-      .catch(() => setErr("Couldn’t load this list."));
+      .then((list) => {
+        loaded.current = true;
+        setDocs(list);
+      })
+      .catch(() => {
+        setErr("Couldn’t load this list.");
+        if (loaded.current) toast("Couldn’t refresh this list. It may be out of date.");
+      });
   }, [workspaceId, shelf]);
   useEffect(load, [load]);
 
@@ -1849,6 +1867,14 @@ function Row({
       <div
         className={rowClass}
         style={{ paddingLeft: 4 + depth * 16 }}
+        // Focusable so a page can be opened from the keyboard: Enter opens it,
+        // and the row's own buttons stay separate Tab stops.
+        tabIndex={editing ? undefined : 0}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.target !== e.currentTarget || editing) return;
+          e.preventDefault();
+          onOpen(doc.id);
+        }}
         draggable={draggable}
         aria-current={active ? "page" : undefined}
         onDragStart={(e) => {

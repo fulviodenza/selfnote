@@ -378,7 +378,50 @@ export function Popover({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-  useEscape(onClose, anchor !== null);
+  const open = anchor !== null;
+  useEscape(onClose, open);
+
+  /*
+   * Focus moves into the popover while it is open and goes back to where it
+   * was when it closes. Without the first half the caret stays in the editor
+   * behind the scrim, and typing edits the page; without the second, the
+   * focused item unmounts and focus drops to <body>, so the next Tab starts
+   * from the top of the document. Content that focuses itself (an autofocus
+   * input, a Menu's first item) is left alone, and so is whatever took focus
+   * as the popover closed (a rename input, a dialog).
+   */
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const el = ref.current;
+    if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    return () => {
+      const now = document.activeElement;
+      if (before && before.isConnected && (!now || now === document.body)) {
+        before.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
+
+  /*
+   * A shell shortcut (Ctrl/Cmd+K, Ctrl/Cmd+\, ...) acts on what is under the
+   * popover, so the popover closes first: otherwise a row menu outlives the
+   * sidebar it belongs to, or Search opens beneath it. Clipboard, select-all
+   * and undo keys are for the popover's own content and leave it open.
+   */
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (e.key === "Control" || e.key === "Meta" || e.key === "Shift" || e.key === "Alt") return;
+      if ("cxvaz".includes(e.key.toLowerCase())) return;
+      closeRef.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open]);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -425,6 +468,7 @@ export function Popover({
       <div
         ref={ref}
         className={cls("popover", className)}
+        tabIndex={-1}
         role={role}
         aria-label={label}
         style={{

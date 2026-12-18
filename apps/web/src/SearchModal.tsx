@@ -168,7 +168,10 @@ export function SearchModal({
 
   return (
     <Dialog onClose={onClose} label="Search" width={560} top className="search-dialog">
-      <div className="search-input-row" onKeyDown={onKeyDown}>
+      {/* Keys are handled for the whole palette, so the arrows keep working
+          after Tab moves focus from the input onto a result. */}
+      <div className="search-keys" onKeyDown={onKeyDown}>
+      <div className="search-input-row">
         <Icon name="search" size={16} />
         <input
           ref={inputRef}
@@ -260,6 +263,7 @@ export function SearchModal({
         <span>
           <kbd>Esc</kbd> to close
         </span>
+      </div>
       </div>
     </Dialog>
   );
