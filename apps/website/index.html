@@ -17,123 +17,122 @@
   {"@context":"https://schema.org","@graph":[{"@type":"SoftwareApplication","name":"Selfnote","url":"https://selfnote.fulvio.dev/","applicationCategory":"BusinessApplication","operatingSystem":"Web, macOS, Linux, Windows, Android, iOS","description":"A self-hosted, open source Notion alternative with real-time collaboration that works offline, tasks, links and optional AI.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://www.gnu.org/licenses/agpl-3.0.html","sameAs":["https://github.com/fulviodenza/selfnote"]},{"@type":"WebSite","name":"Selfnote","url":"https://selfnote.fulvio.dev/"}]}
   </script>
   <link rel="icon" type="image/png" href="/assets/favicon.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400..700;8..60,400..700&family=Inter+Tight:wght@400..700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/site.css" />
+  <link rel="preload" href="/assets/fonts/newsreader-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-tight-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-tight-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/assets/site.css?v=2" />
+  <script src="/assets/site.js?v=2" defer></script>
 </head>
 <body>
 
+<a class="skip" href="#main">Skip to content</a>
 <header class="site-head">
   <div class="wrap">
-    <a class="brand" href="/"><img src="/assets/logo.png" alt="" />Selfnote</a>
-    <nav class="site-nav">
+    <a class="brand" href="/"><img src="/assets/logo.png" alt="" width="32" height="32" />Selfnote</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu"><svg class="icon-open" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" /></svg><svg class="icon-close" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg></button>
+    <nav class="site-nav" id="site-nav" aria-label="Main">
       <a href="/docs/">Docs</a>
-      <a href="/use-cases.html" class="hide-sm">Use cases</a>
-      <a href="/resources.html" class="hide-sm">Resources</a>
-      <a href="/articles/" class="hide-sm">Articles</a>
-      <a href="/ereader/" class="hide-sm">eReader</a>
-      <a href="/download.html">Download</a>
+      <a href="/use-cases.html">Use cases</a>
+      <a href="/articles/">Articles</a>
+      <a href="/ereader/">eReader</a>
       <a href="https://github.com/fulviodenza/selfnote">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="/download.html">Download</a>
     </nav>
   </div>
 </header>
 
-<main>
+<main id="main">
   <section class="hero">
     <div class="wrap">
-      <div>
-        <h1>Your notes, on&nbsp;your&nbsp;server.</h1>
-        <p class="lede">Selfnote is a private workspace for the notes that matter: a fast
-        Notion-style editor, real-time collaboration, and offline writing that just works.
-        It lives on your own server, so your thinking stays yours, on web, desktop,
-        and mobile. A <a href="/notion-alternative.html">self-hosted, open source Notion
-        alternative</a>, in one sentence.</p>
-        <div class="hero-actions">
-          <a class="btn btn-terra" href="/download.html">Download for Android</a>
-          <a class="btn btn-quiet" href="/docs/self-hosting.html">Set up your server</a>
+      <h1>Your notes, on&nbsp;your&nbsp;server.</h1>
+      <p class="lede">Selfnote is a <a href="/notion-alternative.html">self-hosted, open source
+      Notion alternative</a>: a fast Notion-style editor, real-time collaboration and offline
+      writing that just works, on your own server, so your thinking stays yours on web,
+      desktop and mobile.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="/download.html">Download</a>
+        <a class="btn btn-secondary" href="/docs/self-hosting.html">Set up your server</a>
+      </div>
+      <p class="meta-line">Free and open source · web, desktop and mobile · your notes never leave your server</p>
+      <figure class="window">
+        <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+        <picture>
+          <source srcset="/assets/shots/hero-dark.png" media="(prefers-color-scheme: dark)" />
+          <img src="/assets/shots/hero-light.png" width="1280" height="800" fetchpriority="high"
+            alt="The Selfnote web app: the sidebar with Search, Tasks, Graph and seven pages, and the page Weekly plan open with a checklist, links to other pages and a list of habits" />
+        </picture>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap rows">
+      <div class="row">
+        <div class="row-text">
+          <h2>Write in blocks, from the keyboard.</h2>
+          <p>Headings, todos, tables, code, callouts, images and files, the same on every
+          device. Type <code>/</code> to insert a block, link a note or run an AI action
+          without leaving the keyboard.</p>
         </div>
-        <p class="hero-note-under">Free and open source · web, desktop, and mobile · your notes never leave your server</p>
+        <figure class="window">
+          <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+          <picture>
+            <source srcset="/assets/shots/write-dark.png" media="(prefers-color-scheme: dark)" />
+            <img src="/assets/shots/write-light.png" width="880" height="640" loading="lazy"
+              alt="A page called Ideas inbox with the slash menu open under a new line, offering Heading 1, Heading 2, Heading 3 and Quote" />
+          </picture>
+        </figure>
       </div>
 
-      <figure class="mock-note" role="img" aria-label="A Selfnote document being edited by two people at once, one of them offline">
-        <div class="presence" aria-hidden="true">
-          <span class="dot" style="background:#c4552e">F</span>
-          <span class="dot" style="background:#2b4162">A</span>
+      <div class="row row-flip">
+        <div class="row-text">
+          <h2>Any page can be a task.</h2>
+          <p>Give a page or a checklist item a due date and a priority. Tasks gathers them
+          by when they are due, and the agenda shows up in your Google, Apple or Outlook
+          calendar.</p>
         </div>
-        <p class="doc-title">Trip to Sicily</p>
-        <p class="doc-meta">Shared with Ale, edited just now</p>
-        <p>Ferry from Naples lands at 7:40, so we can be in Cefalù for
-        breakfast<span class="cursor cursor-ale"><span class="flag">Ale</span></span> before the
-        crowds.</p>
-        <div class="todo done"><span class="box"></span><span>Book the ferry cabins</span></div>
-        <div class="todo"><span class="box"></span><span>Ask Nonna for the caponata recipe</span></div>
-        <div class="todo"><span class="box"></span><span>Offline maps for the Madonie drive<span class="cursor cursor-you"><span class="flag">you</span></span></span></div>
-        <figcaption class="offline-chip">Ale edited this on the plane. <b>Merged cleanly</b> on landing</figcaption>
-      </figure>
+        <figure class="window">
+          <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+          <picture>
+            <source srcset="/assets/shots/tasks-dark.png" media="(prefers-color-scheme: dark)" />
+            <img src="/assets/shots/tasks-light.png" width="880" height="640" loading="lazy"
+              alt="The Tasks view with ten open tasks grouped under Overdue, Today, Upcoming and Later, each with its priority and due time" />
+          </picture>
+        </figure>
+      </div>
+
+      <div class="row">
+        <div class="row-text">
+          <h2>See how your notes connect.</h2>
+          <p>Link notes to notes, see what links back, and explore your workspace as a
+          graph, flat or in 3D you can orbit.</p>
+        </div>
+        <figure class="window">
+          <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+          <picture>
+            <source srcset="/assets/shots/graph-dark.png" media="(prefers-color-scheme: dark)" />
+            <img src="/assets/shots/graph-light.png" width="880" height="640" loading="lazy"
+              alt="The Graph view in 2D: seven pages joined by their links, with Weekly plan at the centre" />
+          </picture>
+        </figure>
+      </div>
     </div>
   </section>
 
   <section class="section section-rule">
     <div class="wrap">
       <h2>Two people can type in the same sentence. One of them can be offline.</h2>
-      <p class="lead">Write together and watch each other's cursors move, or write alone on a
-      plane. When you come back online, everyone's edits merge cleanly, without a conflict
-      dialog, ever. And nothing is lost along the way: every page keeps its full history,
-      so you can preview any past version and bring it back.</p>
-
-      <div class="pillars">
-        <div class="pillar">
-          <h3>Write</h3>
-          <ul>
-            <li><b>Block editor</b>Headings, todos, tables, code, callouts, images, and files, the same on every device.</li>
-            <li><b>Slash commands</b>Type <code>/</code> to insert blocks, link notes, or run AI actions without leaving the keyboard.</li>
-            <li><b>Tabs</b>Open pages like browser tabs and jump between them; your open set is right where you left it.</li>
-            <li><b>Version history</b>Named restore points on a timeline; preview any past state and restore it with one click.</li>
-          </ul>
-        </div>
-        <div class="pillar">
-          <h3>Connect</h3>
-          <ul>
-            <li><b>Backlinks &amp; graph</b>Link notes to notes, see what links here, and explore your workspace as a 3D graph you can orbit.</li>
-            <li><b>Tasks &amp; calendar</b>Promote any page to a task with a due date; see it on your Google, Apple, or Outlook calendar.</li>
-            <li><b>Sharing</b>Share a page with a read or write link, watch how often it's viewed, and revoke it any time.</li>
-            <li><b>Obsidian import</b>Bring your whole vault: folders become nested pages, images come along, callouts stay callouts.</li>
-          </ul>
-        </div>
-        <div class="pillar">
-          <h3>Own</h3>
-          <ul>
-            <li><b>Your server, your notes</b>Selfnote runs where you decide. No account with us, no tracking, nothing phones home.</li>
-            <li><b>Offline-first</b>Notes live on your device too; read and write with no connection and let sync catch up later.</li>
-            <li><b>Files &amp; media</b>PDFs, images, and videos live next to your notes and preview in place, with one tidy view of everything you've attached.</li>
-            <li><b>AI on your terms</b>The assistant only exists if you turn it on, and it can run entirely on your own hardware.</li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section section-rule">
-    <div class="wrap">
-      <h2>One design, three clients.</h2>
-      <p class="lead">Web, desktop, and mobile share the same "Ink &amp; Paper" design, the
-      same editor, and the same sync, so a note feels like the same note everywhere, in
-      light and dark.</p>
-      <div class="shots">
-        <figure>
-          <img src="/assets/mobile-onboarding.png" alt="First-launch screen asking which Selfnote server to connect to" loading="lazy" />
-          <figcaption>First launch asks for <em>your</em> server; nothing is baked in.</figcaption>
-        </figure>
-        <figure>
-          <img src="/assets/mobile-app.png" alt="The documents list with nested pages on mobile" loading="lazy" />
-          <figcaption>The page tree, tasks, and search on mobile.</figcaption>
-        </figure>
-        <figure>
-          <img src="/assets/mobile-dark.png" alt="The editor in dark mode on mobile" loading="lazy" />
-          <figcaption>The same note, after dark.</figcaption>
-        </figure>
-      </div>
+      <p class="lead">Write together and watch each other's cursors move, or write alone on
+      a plane. When you come back online, everyone's edits merge cleanly, without a
+      conflict dialog, ever.</p>
+      <ul class="more">
+        <li><b>Version history</b>Named restore points on a timeline; preview any past state and restore it with one click.</li>
+        <li><b>Tabs</b>Open pages like browser tabs; your open set is right where you left it.</li>
+        <li><b>Sharing</b>Share a page with a read or write link, see how often it's viewed, and revoke it any time.</li>
+        <li><b>Obsidian import</b>Bring your whole vault: folders become nested pages, images come along, callouts stay callouts.</li>
+        <li><b>Files and media</b>PDFs, images and videos live next to your notes and preview in place.</li>
+        <li><b>Your server, your notes</b>No account with us, no tracking, nothing phones home.</li>
+      </ul>
     </div>
   </section>
 
@@ -144,13 +143,12 @@
       do, the ✦ Assist panel appears on every device: a chat that knows the note you're
       editing, one-tap actions like Summarize and Extract action items, and AI edits you
       review as a proposal and approve before they touch a page.</p>
-      <table class="providers">
-        <tr><th>Powered by</th><th>What it means for your notes</th></tr>
-        <tr><td>Your Claude subscription</td><td>Use the assistant you already pay for, with no extra bills per request.</td></tr>
-        <tr><td>Anthropic API</td><td>The simplest option: pay only for what you use.</td></tr>
-        <tr><td>Ollama</td><td>Models running on your own hardware. Your notes never leave the house.</td></tr>
-      </table>
-      <p style="margin-top:26px">And it works in the other direction too: <a href="/docs/mcp.html">connect
+      <ul class="ways">
+        <li><h3>Your Claude subscription</h3><p>Use the assistant you already pay for, with no extra bills per request.</p></li>
+        <li><h3>Anthropic API</h3><p>The simplest option: pay only for what you use.</p></li>
+        <li><h3>Ollama</h3><p>Models running on your own hardware. Your notes never leave the house.</p></li>
+      </ul>
+      <p class="after">And it works in the other direction too: <a href="/docs/mcp.html">connect
       Claude to Selfnote</a> and it can file a summary of any conversation straight into your
       notes and hand you back the link.</p>
     </div>
@@ -164,10 +162,10 @@
         saves what you highlight, and gives you blank pages inside the book for working
         problems with Apple Pencil. Your books stay on the device. If you run Selfnote, each
         book can send its highlights to a page of its own.</p>
-        <div class="hero-actions">
-          <a class="btn btn-quiet" href="/ereader/">Meet the eReader</a>
+        <div class="actions">
+          <a class="btn btn-secondary" href="/ereader/">Meet the eReader</a>
         </div>
-        <p class="hero-note-under">Coming to the App Store · no account · works without a server</p>
+        <p class="meta-line">Coming to the App Store · no account · works without a server</p>
       </div>
       <figure class="device-shot">
         <img src="/assets/ereader/ipad-03-note-page.jpg" width="900" height="1200" loading="lazy"
@@ -176,32 +174,73 @@
     </div>
   </section>
 
-  <section class="band">
-    <div class="wrap">
-      <h2>Take your notes back.</h2>
-      <p>Install the app, connect it to your server, and start writing. The apps are free,
-      the notes are yours, and they're seen only by the people you choose to share with.</p>
-      <div class="hero-actions">
-        <a class="btn btn-quiet" href="https://github.com/fulviodenza/selfnote/releases/download/v0.1.0/selfnote-0.1.0.apk">Get the Android APK</a>
-        <a class="btn btn-ghost" href="/docs/self-hosting.html">Read the self-hosting guide</a>
+  <section class="band" id="self-host">
+    <div class="wrap closing">
+      <div>
+        <h2>Take your notes back.</h2>
+        <p>Install the app, connect it to your server, and start writing. The apps are free,
+        the notes are yours, and they're seen only by the people you choose to share with.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="/download.html">Download</a>
+          <a class="btn btn-secondary" href="/docs/self-hosting.html">Read the self-hosting guide</a>
+        </div>
+      </div>
+      <div>
+        <pre class="code"><code>git clone https://github.com/fulviodenza/selfnote
+cd selfnote
+helm install selfnote deploy/helm/selfnote \
+  --namespace selfnote --create-namespace \
+  --values my-values.yaml</code></pre>
+        <p class="code-caption">Kubernetes with the Helm chart. It expects the CloudNativePG
+        operator in the cluster and a values file with your host and secrets;
+        <a href="/docs/self-hosting.html">the guide</a> lists what to set. No cluster?
+        Postgres and two small services run on any box, and the guide covers that too.</p>
       </div>
     </div>
   </section>
 </main>
 
 <footer class="site-foot">
-  <div class="wrap">
-    <span>Selfnote</span>
-    <a href="/docs/">Documentation</a>
-    <a href="/articles/">Articles</a>
-    <a href="/notion-alternative.html">Notion alternative</a>
-    <a href="/support.html">Support</a>
-    <a href="/privacy.html">Privacy</a>
-    <a href="/use-cases.html">Use cases</a>
-    <a href="/resources.html">Resources</a>
-    <span class="spacer"></span>
-    <a href="https://github.com/fulviodenza/selfnote">Source on GitHub</a>
-    <a href="https://github.com/fulviodenza/selfnote/blob/main/LICENSE">License</a>
+  <div class="wrap foot-grid">
+    <div class="foot-brand">
+      <a class="brand" href="/"><img src="/assets/logo.png" alt="" width="32" height="32" loading="lazy" />Selfnote</a>
+      <p>Notes on your own server. Free and open source under the AGPL.</p>
+    </div>
+    <nav class="foot-col" aria-label="Product">
+      <p class="foot-title">Product</p>
+      <ul>
+        <li><a href="/download.html">Download</a></li>
+        <li><a href="/docs/self-hosting.html">Self-hosting</a></li>
+        <li><a href="/docs/">Documentation</a></li>
+        <li><a href="/ereader/">eReader</a></li>
+      </ul>
+    </nav>
+    <nav class="foot-col" aria-label="Learn">
+      <p class="foot-title">Learn</p>
+      <ul>
+        <li><a href="/articles/">Articles</a></li>
+        <li><a href="/use-cases.html">Use cases</a></li>
+        <li><a href="/resources.html">Resources</a></li>
+        <li><a href="/notion-alternative.html">Notion alternative</a></li>
+      </ul>
+    </nav>
+    <nav class="foot-col" aria-label="Help">
+      <p class="foot-title">Help</p>
+      <ul>
+        <li><a href="/support.html">Support</a></li>
+        <li><a href="/privacy.html">Privacy</a></li>
+        <li><a href="/ereader/support.html">eReader support</a></li>
+        <li><a href="/ereader/privacy.html">eReader privacy</a></li>
+      </ul>
+    </nav>
+    <nav class="foot-col" aria-label="Source">
+      <p class="foot-title">Source</p>
+      <ul>
+        <li><a href="https://github.com/fulviodenza/selfnote">Source on GitHub</a></li>
+        <li><a href="https://github.com/fulviodenza/selfnote/tree/main/apps/ereader">eReader source</a></li>
+        <li><a href="https://github.com/fulviodenza/selfnote/blob/main/LICENSE">License</a></li>
+      </ul>
+    </nav>
   </div>
 </footer>
 
