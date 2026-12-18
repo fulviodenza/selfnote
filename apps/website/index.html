@@ -20,8 +20,8 @@
   <link rel="preload" href="/assets/fonts/newsreader-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/inter-tight-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/inter-tight-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/assets/site.css" />
-  <script src="/assets/site.js" defer></script>
+  <link rel="stylesheet" href="/assets/site.css?v=2" />
+  <script src="/assets/site.js?v=2" defer></script>
 </head>
 <body>
 
@@ -191,9 +191,10 @@ cd selfnote
 helm install selfnote deploy/helm/selfnote \
   --namespace selfnote --create-namespace \
   --values my-values.yaml</code></pre>
-        <p class="code-caption">Kubernetes with the Helm chart. No cluster? Postgres and two
-        small services run on any box; <a href="/docs/self-hosting.html">the guide</a> covers
-        both.</p>
+        <p class="code-caption">Kubernetes with the Helm chart. It expects the CloudNativePG
+        operator in the cluster and a values file with your host and secrets;
+        <a href="/docs/self-hosting.html">the guide</a> lists what to set. No cluster?
+        Postgres and two small services run on any box, and the guide covers that too.</p>
       </div>
     </div>
   </section>

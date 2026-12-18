@@ -3,10 +3,11 @@
  * Captures the product screenshots the website shows, in light and dark, from a
  * running Selfnote web app. Writes PNGs to apps/website/assets/shots/.
  *
- *   node apps/website/scripts/shots.mjs --url http://127.0.0.1:5174 \
- *     --email you@example.com --password '...'
+ *   SELFNOTE_URL=http://127.0.0.1:5174 SELFNOTE_EMAIL=you@example.com \
+ *     SELFNOTE_PASSWORD=... node apps/website/scripts/shots.mjs
  *
- * Or set SELFNOTE_URL, SELFNOTE_EMAIL and SELFNOTE_PASSWORD. PLAYWRIGHT may
+ * --url, --email and --password do the same, but a password given as an
+ * argument is visible in the process list and the shell history. PLAYWRIGHT may
  * point at a Playwright entry file when the package is not resolvable from
  * here (for example /path/to/node_modules/playwright/index.mjs).
  *
@@ -14,10 +15,11 @@
  * open "Weekly plan" (hero), "Ideas inbox" (slash menu), Tasks and Graph, and
  * fall back to the first page in the tree when a name is missing. Page icons
  * are stripped from API responses on the way in, because emoji depend on the
- * fonts of the machine that captures them. Nothing is written to the account:
- * before the slash menu is typed, the script stops passing the page's own sync
+ * fonts of the machine that captures them. No page content is changed: before
+ * the slash menu is typed, the script stops passing the page's own sync
  * messages and API writes on to the server, so the edit stays in the throwaway
- * browser context.
+ * browser context. Signing in and opening pages do leave their usual traces (a
+ * session, the recently viewed list).
  */
 import { mkdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -32,8 +34,8 @@ const appUrl = (arg("url") ?? process.env.SELFNOTE_URL ?? "").replace(/\/$/, "")
 const email = arg("email") ?? process.env.SELFNOTE_EMAIL;
 const password = arg("password") ?? process.env.SELFNOTE_PASSWORD;
 if (!appUrl || !email || !password) {
-  console.error("usage: shots.mjs --url <web app url> --email <email> --password <password>");
-  console.error("   or: SELFNOTE_URL, SELFNOTE_EMAIL, SELFNOTE_PASSWORD");
+  console.error("usage: SELFNOTE_URL=<web app url> SELFNOTE_EMAIL=<email> SELFNOTE_PASSWORD=<password> shots.mjs");
+  console.error("   or: shots.mjs --url <web app url> --email <email> --password <password>");
   process.exit(2);
 }
 

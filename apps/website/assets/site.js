@@ -24,8 +24,16 @@
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && head.classList.contains("open")) set(false, true);
   });
-  document.addEventListener("click", function (e) {
+  // pointerdown rather than click: iOS Safari does not send click for a tap
+  // on a non-interactive element, so a tap on the page would not close it.
+  document.addEventListener("pointerdown", function (e) {
     if (head.classList.contains("open") && !head.contains(e.target)) set(false, false);
+  });
+  // Tabbing past the last link closes the menu, so focus never sits on a link
+  // hidden underneath it.
+  head.addEventListener("focusout", function (e) {
+    if (!head.classList.contains("open")) return;
+    if (e.relatedTarget && !head.contains(e.relatedTarget)) set(false, false);
   });
   nav.addEventListener("click", function (e) {
     if (e.target.closest("a")) set(false, false);

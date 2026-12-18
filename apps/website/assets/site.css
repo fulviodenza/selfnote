@@ -42,7 +42,7 @@
     --on-accent: #12131A;
   }
   /* The web app deepens the one shadow in dark, so the site does too. */
-  :root { --shadow-floating: 0 2px 12px rgba(0, 0, 0, 0.40); color-scheme: dark; }
+  :root { --shadow-floating: 0 2px 12px rgba(0, 0, 0, 0.40); }
 }
 
 :root {
@@ -227,6 +227,7 @@ code, pre { font-family: var(--mono); }
 .site-nav .btn-primary { color: var(--on-accent); margin-left: 8px; padding: 0 16px; font-weight: 600; }
 .site-nav .btn-primary:hover { color: var(--on-accent); background: var(--accent-pressed); }
 .site-nav .btn-primary[aria-current="page"] { background: var(--accent); color: var(--on-accent); }
+.site-nav .btn-primary[aria-current="page"]:hover { background: var(--accent-pressed); }
 .nav-toggle {
   display: none;
   margin-left: auto;
@@ -262,9 +263,15 @@ code, pre { font-family: var(--mono); }
     background: var(--paper);
     border-bottom: 1px solid var(--hairline);
     box-shadow: var(--shadow-floating);
+    /* On a short screen (a phone on its side) the menu scrolls inside itself,
+       so its last links stay reachable. */
+    max-height: calc(100vh - var(--head-h));
+    max-height: calc(100dvh - var(--head-h));
+    overflow-y: auto;
   }
   .site-head.open .site-nav { display: flex; }
-  .site-nav a { height: 48px; font-size: 16px; padding: 0 12px; }
+  /* flex: none, or the links shrink to fit the capped height instead of scrolling. */
+  .site-nav a { flex: none; height: 48px; font-size: 16px; padding: 0 12px; }
   .site-nav .btn-primary { margin: 8px 0 0; justify-content: center; }
 }
 
@@ -461,8 +468,8 @@ figcaption {
   line-height: 1.7;
   color: var(--ink);
 }
-.code .c { color: var(--ink-soft); }
-.code-caption { font-size: 14px; color: var(--ink-soft); margin: 12px 0 0; }
+/* .band p sets the lede size; the caption under the code keeps its own. */
+.code-caption, .band .code-caption { font-size: 14px; color: var(--ink-soft); margin: 12px 0 0; }
 
 /* ---------------- footer ---------------- */
 .site-foot {
@@ -487,6 +494,7 @@ figcaption {
 .foot-col li { margin: 0 0 8px; }
 .site-foot a { color: var(--ink-soft); text-decoration: none; }
 .site-foot a:hover { color: var(--ink); text-decoration: underline; }
+.site-foot a.brand, .site-foot a.brand:hover { color: var(--ink); text-decoration: none; }
 
 /* ---------------- docs and long-form pages ---------------- */
 .docs-shell .wrap {
@@ -570,11 +578,8 @@ figcaption {
   line-height: 1.6;
 }
 .prose pre code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
-/* Tables scroll inside their own box, so a wide one never scrolls the page. */
 .prose table {
-  display: block;
-  max-width: 100%;
-  overflow-x: auto;
+  width: 100%;
   border-collapse: collapse;
   font-family: var(--sans);
   font-size: 15px;
@@ -656,4 +661,10 @@ figcaption {
   .case { padding: 24px 16px; }
   .code { padding: 16px; font-size: 13px; }
   .split-pair { gap: 16px; }
+}
+
+/* On a narrow screen a table scrolls inside its own box, so a wide one never
+   scrolls the page. Above that it spans the text column like any block. */
+@media (max-width: 719px) {
+  .prose table { display: block; max-width: 100%; overflow-x: auto; }
 }

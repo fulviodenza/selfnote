@@ -41,6 +41,7 @@
   `node scripts/check-editor-html.mjs` in apps/mobile.
 - Design tokens live in packages/core/tokens.json. Web styles.css, the website site.css,
   mobile theme.ts, the WebView editor (editorHtml.ts), the e-reader theme.ts and
-  packages/reader/build.mjs each keep a copy; change tokens.json first and run `node scripts/check-tokens.mjs` from the
-  repo root. Components are shown at apps/web/showcase.html and on mobile under
-  Settings > Component showcase; add new primitives there too.
+  packages/reader/build.mjs each keep a copy; change tokens.json first and run
+  `node scripts/check-tokens.mjs` from the repo root. Components are shown at
+  apps/web/showcase.html and on mobile under Settings > Component showcase; add new
+  primitives there too.
