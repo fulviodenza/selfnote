@@ -52,8 +52,8 @@ export function VoiceSection() {
   };
 
   return (
+    // Titled by its section in Settings ("Voice").
     <View style={styles.section}>
-      <Text style={type.label}>My writing voice</Text>
       <Text style={[type.meta, styles.hint]}>
         Paste 1–3 paragraphs of your own writing. It powers “Rewrite in my voice”. Leave empty for a
         generic rewrite.

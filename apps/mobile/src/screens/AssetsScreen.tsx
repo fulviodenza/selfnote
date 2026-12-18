@@ -10,7 +10,6 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   Image,
@@ -23,10 +22,18 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { api, type FileAsset } from "../api";
-import { sizing, spacing } from "../theme";
+import { layout, sizing, spacing } from "../theme";
 import type { Palette, TypeRoles } from "../theme";
 import { useTheme } from "../theme-context";
-import { IconButton, Row, useToast, type IconName } from "../ui";
+import {
+  EmptyState,
+  ErrorState,
+  IconButton,
+  Row,
+  SkeletonRows,
+  useToast,
+  type IconName,
+} from "../ui";
 
 type PreviewKind = "image" | "video" | "audio" | "pdf" | "other";
 
@@ -128,7 +135,7 @@ export function AssetsScreen({
   return (
     <View style={styles.flex}>
       <View style={styles.topbar}>
-        <IconButton icon="chevron-left" label="Back to documents" onPress={onBack} />
+        <IconButton icon="chevron-left" label="Back" onPress={onBack} />
         <View style={styles.flex}>
           <Text style={type.docTitle} numberOfLines={1}>
             Assets
@@ -144,24 +151,25 @@ export function AssetsScreen({
         <IconButton icon="refresh-cw" label="Refresh" onPress={() => load(true)} />
       </View>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <View style={styles.page}>
+      {error && assets ? <Text style={styles.error}>{error}</Text> : null}
 
       {assets === null ? (
-        error ? null : (
-          <View style={styles.center}>
-            <ActivityIndicator color={colors.accent} />
-          </View>
+        error ? (
+          <ErrorState message={error} onRetry={() => void load()} />
+        ) : (
+          <SkeletonRows />
         )
       ) : assets.length === 0 ? (
-        <View style={styles.center}>
-          <Text style={styles.empty}>
-            No files yet. Attach an image or file to a page and it shows up here.
-          </Text>
-        </View>
+        <EmptyState
+          line="No files yet."
+          hint="Attach an image or file to a page and it shows up here."
+        />
       ) : (
         <FlatList
           data={assets}
           keyExtractor={(a) => a.id}
+          contentContainerStyle={styles.listPad}
           onRefresh={() => load(true)}
           refreshing={refreshing}
           renderItem={({ item }) => (
@@ -189,8 +197,8 @@ export function AssetsScreen({
               <View style={styles.rowInner}>
                 <Feather
                   name={ATTACH_ICON[previewKind(item.mime, nameOf(item))]}
-                  size={17}
-                  color={colors.inkFaint}
+                  size={20}
+                  color={colors.inkSoft}
                 />
                 <View style={styles.flex}>
                   <Text style={type.docTitle} numberOfLines={1}>
@@ -205,6 +213,7 @@ export function AssetsScreen({
           )}
         />
       )}
+      </View>
 
       <Modal
         visible={preview !== null}
@@ -230,19 +239,20 @@ export function AssetsScreen({
 const makeStyles = (colors: Palette, type: TypeRoles) =>
   StyleSheet.create({
     flex: { flex: 1 },
-    center: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: spacing.xxl },
     topbar: {
       flexDirection: "row",
       alignItems: "center",
       gap: spacing.md,
-      minHeight: sizing.row,
+      minHeight: sizing.bar,
       paddingHorizontal: spacing.md,
       borderBottomWidth: 1,
       borderBottomColor: colors.hairline,
       backgroundColor: colors.paper,
     },
-    rowInner: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-    empty: { ...type.body, color: colors.inkSoft, textAlign: "center" },
+    // The page plane below the bar.
+    page: { flex: 1, backgroundColor: colors.surface },
+    listPad: { ...layout.column, paddingBottom: spacing.xxxl },
+    rowInner: { flexDirection: "row", alignItems: "center", gap: spacing.md },
     error: { ...type.body, color: colors.danger, padding: spacing.gutter },
     previewScrim: {
       flex: 1,
