@@ -1,221 +1,191 @@
-# Selfnote Mobile — Design System & Feel
+# Selfnote Mobile: design system and feel
 
-> Requirement document for the mobile UI. Implementation must treat this as the
-> spec. Companion: `FEATURES.md` (what we build), this file (how it looks & feels).
+> Requirement document for the mobile UI. Implementation treats this as the spec.
+> The foundations shared by every client (planes, type roles, spacing, control
+> sizes, selection, layout, component set, colour rules, states, motion) live in
+> [`docs/DESIGN.md`](../../../docs/DESIGN.md) at the repo root, as F1 to F10.
+> This file is the mobile column of those rules plus what is specific to the
+> phone. Companion: `FEATURES.md` (what we build).
 
 ## 1. What this app is, and how it should feel
 
-Selfnote is a **private, self-hosted thinking space** — your documents, on your
+Selfnote is a **private, self-hosted thinking space**: your documents, on your
 own server, syncing live. The mobile client is where you capture a thought on the
-move and where you read back what you (or you-on-the-laptop) wrote. It is not a
+move and where you read back what you (or you on the laptop) wrote. It is not a
 team SaaS dashboard and should not feel like one.
 
 The feel we are after, in three words: **calm, tactile, yours.**
 
-- **Calm** — the content is the interface. Chrome recedes; the page you're writing
+- **Calm**: the content is the interface. Chrome recedes; the page you're writing
   is the brightest, most present thing on screen. No decorative gradients, no
-  cards-within-cards, nothing competing with the words.
-- **Tactile** — every control is unmistakably pressable and answers the finger.
-  Generous, consistent hit areas; a real press state (the surface depresses/tints
-  the instant you touch it); nothing that makes you aim.
-- **Yours** — a quiet confidence that this is a personal instrument, not a rented
-  one. The one place we spend personality is **typography** — this is a writing
-  tool, so the lettering is authored, not stock.
+  cards within cards, nothing competing with the words.
+- **Tactile**: every control is unmistakably pressable and answers the finger.
+  Generous, consistent hit areas; a real press state; nothing that makes you aim.
+- **Yours**: a personal instrument, not a rented one. The one place we spend
+  personality is **typography**.
 
-Anti-goals (things this design explicitly avoids): the SaaS card kit (everything
-chopped into identical rounded cards with the same soft shadow), all-caps eyebrow
-labels, gradient washes as decoration, a `→` glued onto button text, and the
-warm-cream/terracotta/serif look that reads as generated.
+Anti-goals: the SaaS card kit, all-caps eyebrow labels, gradient washes as
+decoration, a `→` glued onto button text, a wall of bordered buttons.
 
-## 2. Signature idea — spend boldness on the page and the type
+## 2. Signature idea: spend boldness on the page and the type
 
-One bold move, everything else disciplined:
-
-**The document is the hero, and typography carries the identity.** Document titles
-and the reading surface are set in a real text serif (authored, book-like); the
-controls and metadata are a clean, slightly technical sans (the "instrument"
-around the writing). That contrast — warm serif content inside cool sans chrome —
-is the whole personality. We do not also add an accent-color gimmick, decorative
-motion, or ornamental structure. Chanel's rule: take one thing off.
+**The document is the hero, and typography carries the identity.** The user's
+words on the page plane are set in a text serif; everything the app says is a
+clean sans. That contrast is the whole personality.
 
 ## 3. Design tokens
 
-### 3.1 Color — "Ink & Paper"
+Tokens are defined once in `packages/core/tokens.json`; `src/theme.ts` keeps the
+mobile copy (`node scripts/check-tokens.mjs` from the repo root keeps them in
+step). Components read colours from `useTheme()` and never hard-code a hex.
 
-A near-neutral system so the writing is the color. One confident interactive hue;
-everything else is ink, paper, and hairlines. Semantic status colors are reserved
-strictly for sync state (a core concept), never for decoration.
+### 3.1 Colour: "Ink & Paper"
 
-| Token            | Hex       | Role |
-|------------------|-----------|------|
-| `paper`          | `#F3F3F0` | App background. Warm-neutral, a hair off pure grey — calm, not clinical. Deliberately **not** cream (`#F4F1EA`). |
-| `surface`        | `#FFFFFF` | The editor and any sheet the user reads/writes on — the brightest plane. |
-| `surfaceSunken`  | `#ECECE8` | Pressed row background, input wells. |
-| `ink`            | `#1B1D22` | Primary text — an intentional slate "ink", warmer and softer on paper than pure black. |
-| `inkSoft`        | `#606670` | Secondary text, metadata, placeholder. |
-| `inkFaint`       | `#9A9EA6` | Disabled text, tertiary hints. |
-| `hairline`       | `#E2E1DC` | 1px dividers and borders. Warm, low-contrast. |
-| `accent`         | `#2B44C7` | The single interactive hue: primary buttons, focus ring, active nav, links, cursor. Confident cobalt-indigo. |
-| `accentPressed`  | `#22369E` | Accent, pressed. |
-| `accentWash`     | `#EAEDFB` | Accent at ~8% — selected row, subtle highlight behind active items. |
-| `live`           | `#1F9E6A` | Sync status: connected. Semantic only. |
-| `warn`           | `#C1841E` | Sync status: connecting. |
-| `danger`         | `#C4392B` | Sync status: disconnected; destructive actions. |
+| Token           | Light     | Role |
+|-----------------|-----------|------|
+| `paper`         | `#F3F3F0` | The desk: bars, the tab bar, controls above a list. |
+| `surface`       | `#FFFFFF` | The page: the editor, list content, sheets. |
+| `surfaceSunken` | `#ECECE8` | Pressed rows, input wells, skeleton bars. |
+| `ink`           | `#1B1D22` | Primary text. |
+| `inkSoft`       | `#606670` | Secondary text, icons in rows, the idle tab. |
+| `inkFaint`      | `#9A9EA6` | Disabled text, chevrons. |
+| `hairline`      | `#E2E1DC` | Dividers, and the line between desk and page. |
+| `accent`        | `#2B44C7` | The primary action, focus, links, the current place. |
+| `accentPressed` | `#22369E` | Accent, pressed. |
+| `accentWash`    | `#EAEDFB` | The selection wash. |
+| `live`, `warn`, `danger` | | Sync state and destructive actions only. |
 
-Dark mode (Phase 2 of the design rollout): `paper #17181C`, `surface #202228`,
-`ink #ECECEA`, `hairline #2E3037`, `accent #7C8CF8`, statuses lightened one step.
-Tokens are defined once so dark mode is a value swap, not a rewrite.
+The dark palette has the same keys (`darkColors` in `src/theme.ts`).
+
+Rules (F8): accent is for the primary action, focus, links and the selection
+wash, nothing decorative. Buttons inside bars are ghost. Borders are for inputs,
+dialogs, panels and separators.
 
 ### 3.2 Typography
 
-Two families, clearly distinct, each doing one job:
+- **Serif (Newsreader)** for the user's words on the page plane: the editor body
+  and headings, page names in the Pages list (it is the content of that screen),
+  empty-state lines, and screen titles.
+- **Sans (Inter Tight)** for everything the app says: tabs, buttons, sheet items,
+  labels, metadata.
 
-- **Content / titles — `Newsreader`** (or `Source Serif 4` as fallback): a text
-  serif designed for screens. Used for document titles, the doc-list entries, and
-  (where we control it) the editor body. This is the "authored" voice.
-- **Controls / UI — `Inter Tight`** (or system sans fallback): a compact,
-  slightly technical grotesk for buttons, labels, metadata, settings. The
-  "instrument" voice. (Plain `Inter` is a tell; `Inter Tight`'s tighter set and
-  narrower forms read as a deliberate UI face.)
+| Role         | Family      | Size / line | Weight | Use |
+|--------------|-------------|-------------|--------|-----|
+| `title`      | Newsreader  | 28 / 34     | 600    | ScreenHeader titles, sheet titles |
+| `docTitle`   | Newsreader  | 18 / 24     | 500    | Page rows, pushed-bar titles |
+| `body`       | Inter Tight | 16 / 24     | 400    | Sheet items, list rows, inputs |
+| `button`     | Inter Tight | 16 / 20     | 600    | Buttons |
+| `label`      | Inter Tight | 14 / 18     | 500    | Field and section labels |
+| `meta`       | Inter Tight | 13 / 16     | 400    | Timestamps, counts, tab labels (500) |
 
-Implementation may ship system fonts first and adopt the bundled pair via
-`expo-font`; the *roles and scale* below are binding regardless of the exact face.
+Sentence case everywhere. No all-caps labels.
 
-Type scale (Elements-of-Typographic-Style-derived; sizes in px, RN `fontSize`):
-
-| Role            | Family        | Size / Line | Weight | Notes |
-|-----------------|---------------|-------------|--------|-------|
-| Screen title    | Newsreader    | 28 / 34     | 600    | e.g. the "selfnote" wordmark, section headers |
-| Doc title (row) | Newsreader    | 18 / 24     | 500    | list entries, editor topbar title |
-| Body            | Inter Tight   | 16 / 24     | 400    | default UI text, inputs |
-| Button          | Inter Tight   | 16 / 20     | 600    | never smaller than 16 |
-| Label           | Inter Tight   | 14 / 18     | 500    | field labels (sentence case, never ALL CAPS) |
-| Meta            | Inter Tight   | 13 / 16     | 400    | timestamps, server URL, counts — `inkSoft` |
-
-Rules: sentence case everywhere (no ALL-CAPS labels). Body/line length in the
-editor capped for readability. Don't accent a single word in a heading. No
-mono face for labels.
+The editor document (the WebView in `src/editor/editorHtml.ts`) matches the web
+editor: body 17/1.65, headings serif 600 in `ink` at 32/1.2, 24/1.3 and 19/1.4,
+links in `accent`, and the custom checkbox (outline, then the accent fill with a
+check).
 
 ### 3.3 Spacing, radius, elevation, motion
 
-- **Spacing scale** (px): `4, 8, 12, 16, 20, 24, 32, 48`. Screen gutter = 20.
-  Vertical rhythm between stacked controls = 12; between sections = 24.
-- **Radius**: `sm 8` (inputs, small chips), `md 12` (buttons, sheets), `lg 20`
-  (FAB, large sheets), `full 999` (status dot, avatar). One radius does **not**
-  fit all — hierarchy comes partly from radius.
-- **Elevation**: avoid the uniform grey drop-shadow on everything. Use **hairline
-  borders** to separate, not shadows. Reserve a single soft shadow for genuinely
-  floating things (FAB, active sheet): `y2 blur12 rgba(20,22,28,0.10)`.
-- **Motion**: only in response to the user. Press-state tint/scale is instant
-  (≤100ms). Sheet open/close: 220ms ease-out. No autoplay entrances on lists.
-  Respect reduce-motion (no scale animations when enabled).
+- **Spacing**: 4, 8, 12, 16, 24, 32, 48; the screen gutter is 20.
+- **Radius**: `sm 8` (inputs, chips), `md 12` (buttons), `lg 20` (sheets),
+  `full` (FAB, status dot).
+- **Elevation**: hairlines separate planes. The one floating shadow is for things
+  that float over a plane: sheets, toasts, the FAB.
+- **Motion**: press tint is immediate; sheets 180 to 220ms ease-out. Nothing
+  moves on its own.
 
-## 4. Touch targets & control sizing (the load-bearing section)
+## 4. Control sizes (the load-bearing section)
 
-Buttons must be **large enough to hit without aiming, without being oversized
-and childish.** Concrete, binding rules:
+The mobile column of F4, in `sizing` in `src/theme.ts`:
 
-- **Minimum touch target: 48×48 px** for any interactive element (Apple HIG says
-  44, Material says 48 — we take the larger). If the *visual* control is smaller
-  (e.g. a 24px icon), it still gets a 48px hit slop.
-- **Primary button height: 52 px.** Full-width within the 20px gutter. Radius
-  `md 12`. Text 16/600. This is the comfortable-thumb size — substantial, not
-  bulky.
-- **Secondary / row-level button height: 48 px.**
-- **Icon button: 44px visual circle inside a 48px hit area.** Gear, back, add.
-- **List/tree row min height: 56 px** (a full document row is a primary target;
-  it should feel like a generous line to tap). Row press tints the whole row
-  `surfaceSunken`.
-- **FAB (new document): 56 px tall pill**, floating above the list with the one
-  allowed shadow, inset 20 from edges and 24 from bottom (respecting the safe
-  area / gesture bar).
-- **Input height: 52 px**, 16px inner padding, radius `sm 8`, 1px `hairline`
-  border that becomes 1.5px `accent` on focus (visible keyboard focus is part of
-  the quality floor).
-- **Spacing between adjacent targets: ≥ 8 px** so fingers don't hit two things.
-- **Text never below 13px**; interactive text never below 16px.
+| Control | Size |
+|---------|------|
+| Row (page row, list row, sheet item) | 52 |
+| Button | 48, primary 52 |
+| Icon button | 44 visual, 48 hit |
+| Input | 52 |
+| Bar (screen header, pushed bar) | 56 |
+| Tab bar | 56 plus the bottom safe area |
+| FAB | 56 |
+| Any touch target | at least 48 (smaller visuals get hit slop) |
 
-Every pressable uses a real press state (opacity is not enough): background tint
-to `surfaceSunken` (neutral controls) or `accentPressed` (accent buttons), applied
-on `pressIn` with no delay. Disabled = `inkFaint` text on flat surface, no border.
+## 5. Components
 
-## 5. Component specs
+All in `src/ui/` and shown in Settings > Design > Component showcase. A screen
+composes these and adds no one-off variants.
 
-**Buttons**
-- *Primary* — accent fill, white text, 52h, radius 12, full-width. One per screen
-  (the main action). Label is the literal outcome: "Sign in", "Create page".
-- *Secondary* — `surface` fill, 1px `hairline`, `ink` text, 48h. For secondary
-  actions ("Cancel", "Log out").
-- *Ghost / link* — accent text, no fill, 48h hit area. Inline navigational
-  actions ("Need an account? Register").
-- *Icon* — 44 circle / 48 hit. Neutral by default; accent when active.
-- *Destructive* — `danger` text (ghost) or `danger` fill only for irreversible
-  confirmed actions.
+- **TabBar**: the four top-level places, Pages, Tasks, Graph and More, each an
+  icon at 22 over a 13/500 label. On the desk with a hairline above. The current
+  place is `accent`, the rest `inkSoft` (F5: one selection). Shown on those four
+  screens only: not in the editor, not in a pushed screen, not while the keyboard
+  is up, not under a sheet of the Pages list.
+- **ScreenHeader**: a top-level screen's title in the serif at 28 on the left,
+  at most two actions on the right. No border; the screen draws the hairline
+  where its page plane begins (below the search field on Pages, below the filter
+  chips on Tasks).
+- **Pushed bar**: editor, shelves, Assets, Settings and history keep the 56 bar:
+  back, title, actions.
+- **Row**: the page-plane row, 52, with an optional indent, trailing slot and
+  selected state.
+- **SheetItem** and **SheetSeparator**: an action in a sheet. 52 high, icon 20,
+  label 16, no border, pressed tint, `danger` when destructive. Action sheets are
+  lists of these (`<Sheet list>`), in groups split by a separator, the
+  destructive group last. A Button stays only for the one committing action of a
+  form sheet (Save, Set due date, Create share link).
+- **ListSection** and **ListRow**: grouped rows on More and Settings. The section
+  title in the label style, then rows edge to edge between hairlines, no card.
+  `padded` holds a form instead of rows.
+- **Fab**: a 56 accent circle with a plus and the floating shadow.
+- **SegmentedControl**: pick one of a few in place (theme, task status, 2D or
+  3D). A hairline track 48 high; the chosen segment has the selection wash.
+- **Checkbox**: 24 box, 48 hit; the accent fill with a check when ticked.
+- **SkeletonRows**, **EmptyState**, **ErrorState**: the three states every list
+  has (F9). Loading keeps the list's shape; empty is one line plus at most one
+  action; error says what happened and offers Retry.
+- **Button**, **IconButton**, **Input**, **Chip**, **Sheet**, **StatusDot**,
+  **Toast**: as before.
 
-**Document row (list & tree)**
-- 56h min, 20 gutter, title in Newsreader 18/500.
-- Hierarchy: indent 20px per depth level; a parent shows a small chevron
-  (`▸` collapsed / `▾` expanded) as a **28px tap target** that toggles collapse
-  without opening the page. Tapping the title opens the page.
-- Trailing `＋` (icon button, 48 hit) creates a subpage.
-- Selected/open row: `accentWash` background, accent left-edge bar 3px.
+## 6. Screens
 
-**Topbar (editor)**
-- 56h. Back as an icon+label ghost button on the left ("‹ Docs"), document title
-  centered/left in Newsreader, sync status dot on the right.
-- **Sync status**: a `full` 10px dot + a 13px `inkSoft` word ("Live", "Syncing…",
-  "Offline"). Color from the semantic tokens. The word matters — a bare dot is a
-  puzzle; label it.
-
-**Inputs** — 52h, label above in 14/500 sentence case, `inkSoft` placeholder,
-focus ring as described. Errors: 13px `danger` text below the field, plus the
-border turns `danger`; the message says what to do ("Enter a valid email").
-
-**Sheets / modals (Settings)** — slide up from bottom, `surface`, radius `lg 20`
-top corners, grabber affordance, one soft shadow. Close is an icon button
-top-right (48 hit).
-
-**Empty & error states** — never a bare blank. Empty doc list: a short serif line
-("Nothing here yet.") + one primary action ("Create your first page"). Errors are
-directive and in the app's voice, never an apology or a raw code.
-
-**Toast** — bottom, above the FAB, `ink` surface, white text, 3s auto-dismiss;
-used for confirmations that don't need a modal ("Copied link", "Saved offline").
-
-## 6. Screen application
-
-- **Auth** — wordmark "selfnote" in Newsreader 28 as the hero (the one bold type
-  moment), one calm sentence of orientation, two inputs, one primary button, one
-  ghost toggle, the server URL as quiet meta at the bottom, a gear to Settings.
-  Centered vertically, left-aligned fields.
-- **Document list** — the topbar is minimal ("Documents", gear, "Log out" as a
-  ghost). The list is the page: generous 56h rows, the serif titles doing the
-  work, tree indentation, the FAB floating. This screen should feel like opening a
-  notebook's table of contents.
-- **Editor** — chrome shrinks to the 56h topbar; the WebView writing surface is
-  `surface` and fills everything. This is the brightest, calmest screen.
-- **Settings** — a bottom sheet: two labelled inputs (API URL, Sync URL), a
-  primary "Save", the defaults shown as meta. Plain, honest, quick.
+- **Navigation**: four tabs. A page opens over the current tab and Back returns
+  to it. The Pages list stays mounted (hidden) under every other screen, so it
+  keeps its scroll, search and filter. Android back closes the top thing: a
+  sheet, Settings, the tab switcher, the page, a shelf, then steps back to Pages
+  from another tab, then leaves the app.
+- **Pages**: header "Pages" with the labels switch and a "more" button whose
+  sheet holds Expand all and Collapse all. The search field under it, then the
+  label chips when labels are on. Rows: a 24 chevron slot (parents only), the
+  page icon at 20 (a file glyph when it has none), the name in the serif at 18.
+  A parent row toggles on tap and opens from its trailing arrow; a leaf opens on
+  tap; long-press opens the page's action sheet (Rename, Add subpage | Move to,
+  Move up, Move down, Archive | Move to trash). New page is the FAB, bottom
+  right, 16 above the tab bar, hidden while the keyboard is up; the list is
+  padded by what it covers.
+- **Tasks**: header with Refresh, the status chips, then the grouped list. Task
+  rows are 52 with the Checkbox.
+- **Graph**: header with the 2D and 3D switch; the canvas full bleed.
+- **More**: grouped rows. Library (Assets, Archive, Trash), App (Settings),
+  Account (the signed-in email, Log out).
+- **Settings**: a pushed screen in sections: Server, Appearance (segmented
+  control), Voice, Calendar feed, Design (Component showcase), This device
+  (Delete all data on this phone, in `danger`, last).
+- **Editor**: the 56 bar (back, the title that opens rename, presence, status,
+  tab count, page actions). The page actions sheet is SheetItems in groups.
+- **Wide screens**: on a tablet, list screens centre their content in a 720
+  column (`layout.column`); the graph stays full bleed.
 
 ## 7. Quality floor (non-negotiable)
 
-Responsive to small phones; visible keyboard/focus states; reduce-motion
-respected; color contrast AA for text (`ink`/`inkSoft` on `paper`/`surface` all
-pass); every interactive element has an accessibilityLabel and ≥48px target;
-loading states never block the whole screen with a bare spinner where a skeleton
-or inline indicator would keep context.
+Every interactive element has an accessibility label and a 48 target. Both
+themes use theme colours only. Text never below 13. Nothing floats over the
+last row of a list without the list being padded for it. Loading never blanks a
+list that had content.
 
 ## 8. Implementation notes
 
-- Centralize tokens in `apps/mobile/src/theme.ts` (colors, spacing, radius, type,
-  and a `hitSlop` helper). No hard-coded hex or magic numbers in components —
-  everything references the theme. This is what makes dark mode and future tuning
-  a value change, not a refactor.
-- Add a small set of primitives — `Button`, `IconButton`, `Input`, `Row`,
-  `Screen`, `StatusDot` — so sizing/press-state rules are enforced in one place
-  and every screen composes them. This is the mechanism that makes "buttons are
-  the right size" true everywhere by construction.
-- Press feedback via `Pressable`'s `style`/`children` callback reading `pressed`;
-  never rely on default opacity alone.
-- Fonts: begin with system fallbacks mapped to the two roles; adopt `Newsreader`
-  + `Inter Tight` via `expo-font` once the primitives land.
+- Tokens in `src/theme.ts`; primitives in `src/ui/`. Adding a primitive means
+  adding it to `src/ui/index.ts` and to `src/screens/ShowcaseScreen.tsx`.
+- `src/editor/editorHtml.ts` is one template literal holding a whole JS program.
+  After touching it, run `node scripts/check-editor-html.mjs` here.
+- Press feedback via `Pressable`'s `style` callback reading `pressed`.
