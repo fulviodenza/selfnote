@@ -27,7 +27,7 @@ import {
   STATUS_ORDER,
   dueLabel,
 } from "../tasks";
-import { fonts, hitSlop, radius, spacing, sizing } from "../theme";
+import { hitSlop, radius, spacing } from "../theme";
 import type { Palette, TypeRoles } from "../theme";
 
 /*
@@ -39,7 +39,7 @@ const vSlop = (visual: number) => {
   return { top, bottom };
 };
 import { useTheme } from "../theme-context";
-import { Button, Sheet } from "../ui";
+import { SegmentedControl, Sheet, SheetItem } from "../ui";
 import { PriorityMark } from "./PriorityMark";
 import { DuePickerSheet } from "./DuePickerSheet";
 
@@ -145,37 +145,15 @@ export function TaskControls({
 
   return (
     <View style={styles.wrap}>
-      {/* Status segmented control */}
-      <View style={styles.segment} accessibilityRole="tablist">
-        {STATUS_ORDER.map((s) => {
-          const active = task.status === s;
-          return (
-            <Pressable
-              key={s}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              accessibilityLabel={STATUS_LABEL[s]}
-              hitSlop={vSlop(34)}
-              onPress={() => cycleStatus(s)}
-              style={[
-                styles.segmentItem,
-                active && { backgroundColor: colors.accentWash },
-              ]}
-            >
-              <Text
-                style={[
-                  type.meta,
-                  { color: active ? colors.accent : colors.inkSoft },
-                  active && { fontFamily: fonts.sansSemiBold },
-                ]}
-                numberOfLines={1}
-              >
-                {STATUS_LABEL[s]}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <SegmentedControl
+        fit
+        accessibilityLabel="Status"
+        options={STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
+        value={task.status}
+        onChange={(s) => {
+          if (s !== task.status) void cycleStatus(s);
+        }}
+      />
 
       <View style={styles.chips}>
         {/* Priority */}
@@ -223,28 +201,18 @@ export function TaskControls({
       </View>
 
       {showPriority ? (
-        <Sheet title="Priority" onClose={() => setShowPriority(false)} modal>
+        <Sheet title="Priority" onClose={() => setShowPriority(false)} modal list>
           {PRIORITY_ORDER.map((p: TaskPriority) => (
-            <Pressable
+            <SheetItem
               key={p}
-              accessibilityRole="button"
-              accessibilityState={{ selected: task.priority === p }}
-              accessibilityLabel={PRIORITY_LABEL[p]}
+              leading={<PriorityMark priority={p} />}
+              label={PRIORITY_LABEL[p]}
+              selected={task.priority === p}
               onPress={() => {
                 setShowPriority(false);
                 if (p !== task.priority) void patch({ priority: p });
               }}
-              style={({ pressed }) => [
-                styles.optionRow,
-                { backgroundColor: pressed ? colors.surfaceSunken : "transparent" },
-              ]}
-            >
-              <PriorityMark priority={p} />
-              <Text style={[type.body, { color: colors.ink, flex: 1 }]}>{PRIORITY_LABEL[p]}</Text>
-              {task.priority === p ? (
-                <Feather name="check" size={16} color={colors.accent} />
-              ) : null}
-            </Pressable>
+            />
           ))}
         </Sheet>
       ) : null}
@@ -261,8 +229,8 @@ export function TaskControls({
       ) : null}
 
       {showOverflow ? (
-        <Sheet title="Task" onClose={() => setShowOverflow(false)} modal>
-          <Button variant="destructive" label="Remove task" onPress={removeTask} />
+        <Sheet title="Task" onClose={() => setShowOverflow(false)} modal list>
+          <SheetItem icon="x-square" label="Remove task" tone="danger" onPress={removeTask} />
         </Sheet>
       ) : null}
     </View>
@@ -285,22 +253,6 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
     },
     makeChipText: { ...type.meta, color: colors.inkSoft },
     wrap: { gap: spacing.sm, paddingBottom: spacing.sm },
-    segment: {
-      flexDirection: "row",
-      alignSelf: "flex-start",
-      backgroundColor: colors.surfaceSunken,
-      borderRadius: radius.sm,
-      padding: 2,
-      gap: 2,
-    },
-    segmentItem: {
-      paddingVertical: spacing.sm,
-      paddingHorizontal: spacing.md,
-      borderRadius: radius.sm - 2,
-      alignItems: "center",
-      justifyContent: "center",
-      minHeight: 34,
-    },
     chips: { flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" },
     chip: {
       flexDirection: "row",
@@ -314,13 +266,5 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
       // Tall enough to tap on its own: the row wraps, so touch padding would
       // overlap the chip on the line below.
       minHeight: 44,
-    },
-    optionRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: spacing.md,
-      minHeight: sizing.row,
-      paddingHorizontal: spacing.sm,
-      borderRadius: radius.sm,
     },
   });

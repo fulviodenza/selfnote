@@ -7,15 +7,15 @@
  * component is set to local midnight (the server renders only the date part).
  */
 import { useState } from "react";
-import { Platform, Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { Platform, StyleSheet, Switch, Text, View } from "react-native";
 import DateTimePicker, {
   type DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
 import type { Task, UpdateTaskBody } from "../api";
 import { dueLabel } from "../tasks";
-import { radius, sizing, spacing } from "../theme";
+import { sizing } from "../theme";
 import { useTheme } from "../theme-context";
-import { Button, Sheet } from "../ui";
+import { Button, Sheet, SheetItem, SheetSeparator } from "../ui";
 
 export function DuePickerSheet({
   task,
@@ -69,10 +69,10 @@ export function DuePickerSheet({
       </View>
 
       {Platform.OS === "android" ? (
-        <View style={styles.androidRow}>
-          <Button variant="secondary" label="Pick date" onPress={() => setShowDate(true)} />
+        <View>
+          <SheetItem icon="calendar" label="Pick date" onPress={() => setShowDate(true)} />
           {!allDay ? (
-            <Button variant="secondary" label="Pick time" onPress={() => setShowTime(true)} />
+            <SheetItem icon="clock" label="Pick time" onPress={() => setShowTime(true)} />
           ) : null}
         </View>
       ) : null}
@@ -113,14 +113,10 @@ export function DuePickerSheet({
 
       <Button label="Set due date" onPress={apply} />
       {task.due_at ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Clear due date"
-          onPress={clear}
-          style={styles.clearBtn}
-        >
-          <Text style={[type.button, { color: colors.danger }]}>Clear due date</Text>
-        </Pressable>
+        <View>
+          <SheetSeparator />
+          <SheetItem icon="x-circle" label="Clear due date" tone="danger" onPress={clear} />
+        </View>
       ) : null}
     </Sheet>
   );
@@ -136,7 +132,6 @@ function defaultDue(): Date {
 
 const styles = StyleSheet.create({
   previewRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  androidRow: { flexDirection: "row", gap: spacing.sm },
   allDayRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -144,5 +139,4 @@ const styles = StyleSheet.create({
     minHeight: sizing.buttonSecondary,
   },
   iosTime: { alignSelf: "stretch", height: 120 },
-  clearBtn: { alignItems: "center", justifyContent: "center", minHeight: sizing.buttonSecondary, borderRadius: radius.md },
 });
