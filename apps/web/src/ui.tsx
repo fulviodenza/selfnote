@@ -393,8 +393,6 @@ export function Popover({
   useEffect(() => {
     if (!open) return;
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const el = ref.current;
-    if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
     return () => {
       const now = document.activeElement;
       if (before && before.isConnected && (!now || now === document.body)) {
@@ -402,6 +400,14 @@ export function Popover({
       }
     };
   }, [open]);
+  // Taking focus waits for the first placement: until then the popover is
+  // visibility: hidden, and a hidden element cannot be focused.
+  const placed = pos !== null;
+  useEffect(() => {
+    const el = ref.current;
+    if (!open || !placed || !el) return;
+    if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+  }, [open, placed]);
 
   /*
    * A shell shortcut (Ctrl/Cmd+K, Ctrl/Cmd+\, ...) acts on what is under the
