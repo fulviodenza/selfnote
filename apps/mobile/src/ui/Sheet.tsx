@@ -35,6 +35,7 @@ export function Sheet({
   children,
   scroll = true,
   modal = false,
+  list = false,
 }: {
   title: string;
   onClose: () => void;
@@ -43,6 +44,11 @@ export function Sheet({
   scroll?: boolean;
   /** Render in a transparent Modal, for sheets mounted inside a small container. */
   modal?: boolean;
+  /**
+   * An action sheet built from SheetItems: no gap between the children, so the
+   * 52 rows sit flush and only SheetSeparator splits them into groups.
+   */
+  list?: boolean;
 }) {
   const { colors, type } = useTheme();
   const screenH = Dimensions.get("window").height;
@@ -105,14 +111,15 @@ export function Sheet({
 
   const body = scroll ? (
     <ScrollView
-      contentContainerStyle={styles.content}
+      style={list ? styles.listBleed : undefined}
+      contentContainerStyle={[styles.content, list && styles.listContent]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
       {children}
     </ScrollView>
   ) : (
-    <View style={styles.content}>{children}</View>
+    <View style={[styles.content, list && [styles.listBleed, styles.listContent]]}>{children}</View>
   );
 
   const sheet = (
@@ -158,6 +165,10 @@ const styles = StyleSheet.create({
     ...shadow.floating,
   },
   content: { gap: spacing.lg, paddingBottom: spacing.xxxl, paddingTop: spacing.lg },
+  // SheetItems bleed by spacing.md into the side padding (see SheetItem).
+  // The scroller widens by the same amount so it does not clip them.
+  listBleed: { marginHorizontal: -spacing.md },
+  listContent: { gap: 0, paddingTop: spacing.sm, paddingHorizontal: spacing.md },
   grabber: {
     alignSelf: "center",
     width: 40,

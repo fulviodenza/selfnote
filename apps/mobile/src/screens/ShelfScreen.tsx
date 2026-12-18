@@ -9,13 +9,13 @@
  * through a native confirm dialog instead. Everything else matches.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, View } from "react-native";
+import { Alert, FlatList, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { api, type Document } from "../api";
-import { sizing, spacing } from "../theme";
+import { layout, sizing, spacing } from "../theme";
 import type { Palette, TypeRoles } from "../theme";
 import { useTheme } from "../theme-context";
-import { IconButton, Row, useToast } from "../ui";
+import { EmptyState, ErrorState, IconButton, Row, SkeletonRows, useToast } from "../ui";
 
 export type Shelf = "archive" | "trash";
 
@@ -107,7 +107,7 @@ export function ShelfScreen({
   return (
     <View style={styles.flex}>
       <View style={styles.topbar}>
-        <IconButton icon="chevron-left" label="Back to documents" onPress={onBack} />
+        <IconButton icon="chevron-left" label="Back" onPress={onBack} />
         <View style={styles.flex}>
           <Text style={type.docTitle} numberOfLines={1}>
             {title}
@@ -117,24 +117,22 @@ export function ShelfScreen({
         <IconButton icon="refresh-cw" label="Refresh" onPress={() => load(true)} />
       </View>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <View style={styles.page}>
+      {error && docs ? <Text style={styles.error}>{error}</Text> : null}
 
       {docs === null ? (
-        error ? null : (
-          <View style={styles.center}>
-            <ActivityIndicator color={colors.accent} />
-          </View>
+        error ? (
+          <ErrorState message={error} onRetry={() => void load()} />
+        ) : (
+          <SkeletonRows />
         )
       ) : docs.length === 0 ? (
-        <View style={styles.center}>
-          <Text style={styles.empty}>
-            {shelf === "archive" ? "Nothing archived." : "The trash is empty."}
-          </Text>
-        </View>
+        <EmptyState line={shelf === "archive" ? "Nothing archived." : "The trash is empty."} />
       ) : (
         <FlatList
           data={docs}
           keyExtractor={(d) => d.id}
+          contentContainerStyle={styles.listPad}
           onRefresh={() => load(true)}
           refreshing={refreshing}
           renderItem={({ item }) => (
@@ -161,7 +159,7 @@ export function ShelfScreen({
               }
             >
               <View style={styles.rowInner}>
-                <Feather name="file-text" size={16} color={colors.inkFaint} />
+                <Feather name="file-text" size={20} color={colors.inkSoft} />
                 <View style={styles.flex}>
                   <Text style={type.docTitle} numberOfLines={1}>
                     {item.title || "Untitled"}
@@ -173,6 +171,7 @@ export function ShelfScreen({
           )}
         />
       )}
+      </View>
     </View>
   );
 }
@@ -180,18 +179,19 @@ export function ShelfScreen({
 const makeStyles = (colors: Palette, type: TypeRoles) =>
   StyleSheet.create({
     flex: { flex: 1 },
-    center: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: spacing.xxl },
     topbar: {
       flexDirection: "row",
       alignItems: "center",
       gap: spacing.md,
-      minHeight: sizing.row,
+      minHeight: sizing.bar,
       paddingHorizontal: spacing.md,
       borderBottomWidth: 1,
       borderBottomColor: colors.hairline,
       backgroundColor: colors.paper,
     },
-    rowInner: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-    empty: { ...type.body, color: colors.inkSoft, textAlign: "center" },
+    // The page plane below the bar.
+    page: { flex: 1, backgroundColor: colors.surface },
+    listPad: { ...layout.column, paddingBottom: spacing.xxxl },
+    rowInner: { flexDirection: "row", alignItems: "center", gap: spacing.md },
     error: { ...type.body, color: colors.danger, padding: spacing.gutter },
   });

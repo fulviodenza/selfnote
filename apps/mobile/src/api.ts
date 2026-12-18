@@ -312,31 +312,47 @@ export interface RestoreResult {
 
 const ACCESS_KEY = "selfnote.access";
 const REFRESH_KEY = "selfnote.refresh";
+// The signed-in address, shown under More > Account. Every auth response
+// (login, register, refresh) carries it, so it is current after the first
+// refresh of a session that predates it.
+const EMAIL_KEY = "selfnote.email";
 
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
+let email: string | null = null;
+
+/** The signed-in email, or null when not known. */
+export const sessionEmail = () => email;
 
 /** Rehydrate tokens from storage into memory. Call once on app boot. */
 export async function loadSession(): Promise<void> {
-  [accessToken, refreshToken] = await Promise.all([
+  [accessToken, refreshToken, email] = await Promise.all([
     AsyncStorage.getItem(ACCESS_KEY),
     AsyncStorage.getItem(REFRESH_KEY),
+    AsyncStorage.getItem(EMAIL_KEY),
   ]);
 }
 
 async function persist(auth: AuthResponse) {
   accessToken = auth.access_token;
   refreshToken = auth.refresh_token;
+  email = auth.email ?? null;
   await Promise.all([
     AsyncStorage.setItem(ACCESS_KEY, auth.access_token),
     AsyncStorage.setItem(REFRESH_KEY, auth.refresh_token),
+    email ? AsyncStorage.setItem(EMAIL_KEY, email) : AsyncStorage.removeItem(EMAIL_KEY),
   ]);
 }
 
 export async function clearSession(): Promise<void> {
   accessToken = null;
   refreshToken = null;
-  await Promise.all([AsyncStorage.removeItem(ACCESS_KEY), AsyncStorage.removeItem(REFRESH_KEY)]);
+  email = null;
+  await Promise.all([
+    AsyncStorage.removeItem(ACCESS_KEY),
+    AsyncStorage.removeItem(REFRESH_KEY),
+    AsyncStorage.removeItem(EMAIL_KEY),
+  ]);
 }
 
 export const isAuthed = () => !!accessToken;

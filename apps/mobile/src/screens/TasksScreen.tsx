@@ -7,9 +7,7 @@
  * Strict parity with apps/web TaskView, against docs/features/calendar-task-sync.md.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Feather } from "@expo/vector-icons";
 import {
-  ActivityIndicator,
   Pressable,
   SectionList,
   StyleSheet,
@@ -19,10 +17,19 @@ import {
 import * as Haptics from "expo-haptics";
 import { api, type Task, type TaskStatus } from "../api";
 import { PRIORITY_LABEL, STATUS_LABEL, dueLabel, groupFor, groupTasks } from "../tasks";
-import { radius, sizing, spacing } from "../theme";
+import { layout, sizing, spacing } from "../theme";
 import type { Palette, TypeRoles } from "../theme";
 import { useTheme } from "../theme-context";
-import { Chip, IconButton, useToast } from "../ui";
+import {
+  Checkbox,
+  Chip,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  ScreenHeader,
+  SkeletonRows,
+  useToast,
+} from "../ui";
 import { PriorityMark } from "./PriorityMark";
 
 const FILTERS: { key: TaskStatus | "all"; label: string }[] = [
@@ -34,12 +41,13 @@ const FILTERS: { key: TaskStatus | "all"; label: string }[] = [
 
 export function TasksScreen({
   workspaceId,
-  onBack,
   onOpenTask,
+  onGoToPages,
 }: {
   workspaceId: string;
-  onBack: () => void;
   onOpenTask: (docId: string) => void;
+  /** The empty state's one action: tasks are made from pages. */
+  onGoToPages: () => void;
 }) {
   const { colors, type } = useTheme();
   const styles = useMemo(() => makeStyles(colors, type), [colors, type]);
@@ -52,9 +60,10 @@ export function TasksScreen({
   const load = useCallback(
     async (isRefresh = false) => {
       if (isRefresh) setRefreshing(true);
-      setError(null);
       try {
         const list = await api.listTasks({ workspace_id: workspaceId, limit: 500 });
+        // Cleared on success only, so a retry never flashes the empty state.
+        setError(null);
         setTasks(list);
       } catch (e) {
         setError(e instanceof Error ? e.message.slice(0, 160) : String(e));
@@ -97,11 +106,10 @@ export function TasksScreen({
 
   return (
     <View style={styles.flex}>
-      <View style={styles.topbar}>
-        <IconButton icon="chevron-left" label="Back" onPress={onBack} />
-        <Text style={[type.docTitle, styles.flex]}>Tasks</Text>
-        <IconButton icon="refresh-cw" label="Refresh" onPress={() => load(true)} />
-      </View>
+      <ScreenHeader
+        title="Tasks"
+        actions={<IconButton icon="refresh-cw" label="Refresh" onPress={() => load(true)} />}
+      />
 
       <View style={styles.filterRow}>
         {FILTERS.map((f) => {
@@ -118,21 +126,30 @@ export function TasksScreen({
         })}
       </View>
 
-      {error ? <Text style={[styles.error, styles.pad]}>{error}</Text> : null}
+      <View style={styles.page}>
+      {error && tasks && tasks.length > 0 ? <Text style={[styles.error, styles.pad]}>{error}</Text> : null}
 
       {tasks === null ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={colors.accent} />
-        </View>
+        <SkeletonRows />
+      ) : error && tasks.length === 0 ? (
+        <ErrorState
+          message={error}
+          onRetry={() => {
+            setTasks(null); // skeleton, not a flash of the empty state
+            void load();
+          }}
+        />
       ) : sections.length === 0 ? (
-        <View style={styles.center}>
-          <Text style={[type.docTitle, { color: colors.inkSoft }]}>
-            {filter === "all" ? "No tasks yet." : "Nothing here."}
-          </Text>
-          <Text style={[type.meta, { marginTop: spacing.sm, textAlign: "center" }]}>
-            Open a note and tap “Make task” to add one.
-          </Text>
-        </View>
+        filter === "all" ? (
+          <EmptyState
+            line="No tasks yet."
+            hint="Open a page and tap “Make task” to add one."
+            actionLabel="Go to pages"
+            onAction={onGoToPages}
+          />
+        ) : (
+          <EmptyState line="Nothing here." actionLabel="Show all tasks" onAction={() => setFilter("all")} />
+        )
       ) : (
         <SectionList
           sections={sections}
@@ -153,6 +170,7 @@ export function TasksScreen({
           )}
         />
       )}
+      </View>
     </View>
   );
 }
@@ -180,19 +198,14 @@ function TaskRow({
       onPress={() => onOpen(task.doc_id)}
       style={({ pressed }) => [
         styles.row,
-        { backgroundColor: pressed ? colors.surfaceSunken : colors.paper },
+        { backgroundColor: pressed ? colors.surfaceSunken : colors.surface },
       ]}
     >
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: done }}
-        accessibilityLabel={done ? "Mark not done" : "Mark done"}
-        hitSlop={12}
-        onPress={() => onToggle(task)}
-        style={[styles.checkbox, done && { backgroundColor: colors.accent, borderColor: colors.accent }]}
-      >
-        {done ? <Feather name="check" size={15} color={colors.onAccent} /> : null}
-      </Pressable>
+      <Checkbox
+        checked={done}
+        label={done ? "Mark not done" : "Mark done"}
+        onToggle={() => onToggle(task)}
+      />
 
       <View style={styles.rowBody}>
         <View style={styles.rowTitleLine}>
@@ -229,28 +242,26 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
     center: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: spacing.xxl },
     pad: { paddingHorizontal: spacing.gutter, paddingTop: spacing.md },
     error: { ...type.body, color: colors.danger },
-    topbar: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: spacing.md,
-      minHeight: sizing.row,
-      paddingHorizontal: spacing.md,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.hairline,
-      backgroundColor: colors.paper,
+    // The page plane, below the desk's header and filter chips.
+    page: {
+      flex: 1,
+      backgroundColor: colors.surface,
+      borderTopWidth: 1,
+      borderTopColor: colors.hairline,
     },
     filterRow: {
+      ...layout.column,
       flexDirection: "row",
       gap: spacing.sm,
       paddingHorizontal: spacing.gutter,
       paddingVertical: spacing.md,
     },
-    listPad: { paddingBottom: spacing.xxxl },
+    listPad: { ...layout.column, paddingBottom: spacing.xxxl },
     sectionHeader: {
       paddingHorizontal: spacing.gutter,
       paddingTop: spacing.lg,
       paddingBottom: spacing.sm,
-      backgroundColor: colors.paper,
+      backgroundColor: colors.surface,
     },
     row: {
       flexDirection: "row",
@@ -261,15 +272,6 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
       paddingHorizontal: spacing.gutter,
       borderBottomWidth: 1,
       borderBottomColor: colors.hairline,
-    },
-    checkbox: {
-      width: 24,
-      height: 24,
-      borderRadius: radius.sm,
-      borderWidth: 1.5,
-      borderColor: colors.inkFaint,
-      alignItems: "center",
-      justifyContent: "center",
     },
     rowBody: { flex: 1, gap: 2 },
     rowTitleLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },

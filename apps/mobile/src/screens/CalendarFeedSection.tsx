@@ -111,9 +111,8 @@ export function CalendarFeedSection({ workspaceId }: { workspaceId: string }) {
   };
 
   return (
+    // Titled by its section in Settings ("Calendar feed").
     <View style={styles.card}>
-      <Text style={type.label}>Calendar feed</Text>
-
       {loading ? (
         <ActivityIndicator color={colors.accent} style={{ alignSelf: "flex-start" }} />
       ) : !info?.enabled ? (
@@ -177,12 +176,7 @@ export function CalendarFeedSection({ workspaceId }: { workspaceId: string }) {
 const makeStyles = (colors: Palette, _type: TypeRoles) =>
   StyleSheet.create({
     flex: { flex: 1 },
-    card: {
-      gap: spacing.md,
-      paddingTop: spacing.md,
-      borderTopWidth: 1,
-      borderTopColor: colors.hairline,
-    },
+    card: { gap: spacing.md },
     urlBox: {
       backgroundColor: colors.surfaceSunken,
       borderRadius: radius.sm,

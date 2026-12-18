@@ -29,7 +29,7 @@ import { hitSlop, radius, spacing } from "../theme";
 /* The chips are about 24pt tall; pad the touch area (vertically, so
    neighbours in the row do not overlap) up to the 48pt target. */
 const CHIP_SLOP = { top: 12, bottom: 12 };
-import { Sheet } from "../ui";
+import { Button, IconButton, Sheet, SheetItem, SheetSeparator } from "../ui";
 import { useTheme } from "../theme-context";
 
 /**
@@ -359,67 +359,41 @@ export function LabelRow({
                 onChangeText={(name) => setEditing({ ...editing, name })}
                 onSubmitEditing={() => void saveEdit()}
               />
-              <View style={styles.editActions}>
-                {/* Two taps: deleting a label untags every page that has it. */}
-                <Pressable
-                  onPress={() => (deleteArmed ? void removeLabel() : setDeleteArmed(true))}
-                  hitSlop={12}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    deleteArmed ? `Confirm deleting label ${editing.name}` : `Delete label ${editing.name}`
-                  }
-                  style={styles.editDeleteWrap}
-                >
-                  <Text style={styles.editDelete}>{deleteArmed ? "Delete from all pages?" : "Delete"}</Text>
-                </Pressable>
-                <Pressable onPress={() => setEditing(null)} accessibilityRole="button" hitSlop={12}>
-                  <Text style={styles.editAction}>Cancel</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => void saveEdit()}
-                  accessibilityRole="button"
-                  accessibilityLabel="Save label"
-                  hitSlop={12}
-                >
-                  <Text style={[styles.editAction, { color: colors.accent }]}>Save</Text>
-                </Pressable>
-              </View>
+              <Button label="Save" onPress={() => void saveEdit()} />
+              <SheetItem icon="x" label="Cancel" onPress={() => setEditing(null)} />
+              <SheetSeparator />
+              {/* Two taps: deleting a label untags every page that has it. */}
+              <SheetItem
+                icon="trash-2"
+                tone="danger"
+                label={deleteArmed ? "Delete from all pages?" : "Delete label"}
+                accessibilityLabel={
+                  deleteArmed ? `Confirm deleting label ${editing.name}` : `Delete label ${editing.name}`
+                }
+                onPress={() => (deleteArmed ? void removeLabel() : setDeleteArmed(true))}
+              />
             </View>
           ) : null}
-          <ScrollView style={styles.list}>
+          <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
             {!editing &&
               filtered.map((l) => {
                 const on = labels.some((x) => x.id === l.id);
                 return (
-                  <View key={l.id} style={styles.item}>
-                    <Pressable
-                      style={styles.itemMain}
-                      onPress={() => toggle(l)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: on }}
-                      accessibilityLabel={`Label ${l.name}`}
-                    >
-                      <Text style={[styles.itemText, on && styles.itemOn]}>{l.name}</Text>
-                      {on ? <Feather name="check" size={15} color={colors.accent} /> : null}
-                    </Pressable>
-                    <Pressable
-                      onPress={() => setEditing(l)}
-                      hitSlop={hitSlop(16)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Edit label ${l.name}`}
-                    >
-                      <Feather name="edit-3" size={15} color={colors.inkSoft} />
-                    </Pressable>
-                  </View>
+                  <SheetItem
+                    key={l.id}
+                    icon="tag"
+                    label={l.name}
+                    selected={on}
+                    accessibilityLabel={`Label ${l.name}`}
+                    onPress={() => toggle(l)}
+                    trailing={
+                      <IconButton icon="edit-3" label={`Edit label ${l.name}`} onPress={() => setEditing(l)} />
+                    }
+                  />
                 );
               })}
             {!editing && q && !exactExists ? (
-              <Pressable style={styles.item} onPress={() => void createFromQuery()}>
-                <Feather name="plus" size={14} color={colors.accent} />
-                <Text style={[styles.itemText, { color: colors.accent }]}>
-                  Create “{query.trim()}”
-                </Text>
-              </Pressable>
+              <SheetItem icon="plus" label={`Create “${query.trim()}”`} onPress={() => void createFromQuery()} />
             ) : null}
             {!editing && filtered.length === 0 && !q ? (
               <Text style={styles.empty}>No labels yet. Type to create one.</Text>
@@ -477,22 +451,10 @@ const makeStyles = (colors: ReturnType<typeof useTheme>["colors"]) =>
     },
     // Bounded so a long label list scrolls inside the sheet instead of
     // pushing past it (the sheet does not scroll this content itself).
-    list: { marginTop: spacing.sm, maxHeight: 360 },
-    item: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 10,
-      paddingVertical: 10,
-      paddingHorizontal: 4,
-    },
-    itemMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
-    itemText: { flex: 1, fontSize: 14, color: colors.ink },
+    // Widened by the SheetItems' bleed so their pressed tint is not clipped.
+    list: { marginTop: spacing.sm, maxHeight: 360, marginHorizontal: -spacing.md },
+    listContent: { paddingHorizontal: spacing.md },
     edit: { gap: spacing.sm, marginTop: spacing.sm },
-    editActions: { flexDirection: "row", alignItems: "center", gap: spacing.lg },
-    editDeleteWrap: { marginRight: "auto" },
-    editDelete: { fontSize: 14, fontWeight: "600", color: colors.danger },
-    editAction: { fontSize: 14, fontWeight: "600", color: colors.inkSoft },
-    itemOn: { fontWeight: "600" },
     empty: { color: colors.inkSoft, fontSize: 13, padding: spacing.sm },
     bulkBtn: {
       flexDirection: "row",

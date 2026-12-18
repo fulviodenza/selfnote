@@ -40,6 +40,7 @@ import {
   isAuthed,
   loadSession,
   onSessionExpired,
+  sessionEmail,
   type AiProposal,
   type Checkpoint,
   type Document,
@@ -57,20 +58,32 @@ import {
   defaults,
   type ServerSettings,
 } from "./src/settings";
-import { colors as lightPalette, fonts, hitSlop, radius, shadow, sizing, spacing } from "./src/theme";
+import { colors as lightPalette, fonts, hitSlop, layout, sizing, spacing } from "./src/theme";
 import type { Palette, TypeRoles } from "./src/theme";
 import {
   Button,
   IconButton,
   Chip,
+  EmptyState,
+  ErrorState,
+  Fab,
   Input,
+  ListRow,
+  ListSection,
   Row,
   Screen,
+  ScreenHeader,
+  SegmentedControl,
   Sheet,
+  SheetItem,
+  SheetSeparator,
+  SkeletonRows,
   StatusDot,
+  TabBar,
   ToastProvider,
   useToast,
   ErrorBoundary,
+  type TabBarItem,
 } from "./src/ui";
 import { ThemeProvider, useTheme, type ThemeMode } from "./src/theme-context";
 import { useAndroidBack } from "./src/hooks/useAndroidBack";
@@ -86,6 +99,7 @@ import { AssetsScreen } from "./src/screens/AssetsScreen";
 import { ShelfScreen, type Shelf } from "./src/screens/ShelfScreen";
 import { CalendarFeedSection } from "./src/screens/CalendarFeedSection";
 import { VoiceSection } from "./src/screens/VoiceSection";
+import { MoreScreen } from "./src/screens/MoreScreen";
 import { readTour, startTour, type Tour } from "./src/tour";
 
 const COLLAPSED_KEY = "selfnote.collapsed";
@@ -106,6 +120,16 @@ type Phase = "booting" | "onboarding" | "auth" | "app";
 
 /** The System shelves, mirroring the web sidebar's "System" group. */
 type SystemView = "assets" | Shelf;
+
+/** The four top-level places, one per tab in the bottom bar. */
+type MainTab = "pages" | "tasks" | "graph" | "more";
+
+const TABS: TabBarItem<MainTab>[] = [
+  { key: "pages", label: "Pages", icon: "file-text" },
+  { key: "tasks", label: "Tasks", icon: "check-square" },
+  { key: "graph", label: "Graph", icon: "share-2" },
+  { key: "more", label: "More", icon: "menu" },
+];
 
 export function App() {
   return (
@@ -144,11 +168,26 @@ function AppInner() {
   // The signed-in workspace (single-workspace model), lifted so the Tasks screen
   // and the calendar-feed settings section can share it.
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
-  const [showTasks, setShowTasks] = useState(false);
-  const [showGraph, setShowGraph] = useState(false);
+  // The current tab. It stays set while a page or a pushed screen covers it,
+  // so Back lands on the place the page was opened from.
+  const [tab, setTab] = useState<MainTab>("pages");
   // System shelves (web sidebar's "System" group): the workspace's uploaded
-  // files, plus the archived and trashed pages. null = the page tree.
+  // files, plus the archived and trashed pages. Pushed from More; null = none.
   const [systemView, setSystemView] = useState<SystemView | null>(null);
+  const keyboardUp = useKeyboardVisible();
+  // A sheet of the page list is open; it covers where the tab bar would be.
+  const [listSheetOpen, setListSheetOpen] = useState(false);
+  /*
+   * The Pages list owns the workspace load. Its failure is reported up so
+   * Tasks and Graph, which wait on the workspace, can show it with a Retry
+   * instead of skeleton rows that never resolve.
+   */
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
+  const retryWorkspace = useCallback(() => {
+    setWorkspaceError(null);
+    setRetryKey((k) => k + 1);
+  }, []);
 
   const [labelsShown, setLabelsShown] = useState(false);
   useEffect(() => {
@@ -201,9 +240,9 @@ function AppInner() {
   const deferredActive = useRef<string | null | undefined>(undefined);
 
   /**
-   * Show a page: it joins the tab strip if it isn't already open. Tasks,
-   * Graph and Assets stay set underneath, so Back from the page returns to
-   * the screen it was opened from rather than always to Documents.
+   * Show a page: it joins the open set if it isn't already in it. The tab and
+   * any pushed shelf stay set underneath, so Back from the page returns to the
+   * screen it was opened from rather than always to Pages.
    */
   const openPage = useCallback((doc: Document) => {
     setDocsById((cur) => (cur.get(doc.id) === doc ? cur : new Map(cur).set(doc.id, doc)));
@@ -302,8 +341,12 @@ function AppInner() {
     [tabIds, docsById],
   );
   const openDoc = activeId ? docsById.get(activeId) ?? null : null;
-  const listShown =
-    !openDoc && !(showGraph && workspaceId) && !(showTasks && workspaceId) && !(systemView && workspaceId);
+  // A page or a shelf pushed over the current tab.
+  const pushed = !!openDoc || !!(systemView && workspaceId);
+  const listShown = !pushed && tab === "pages";
+  // Only on the four top-level screens, and out of the way of the keyboard.
+  const tabBarShown =
+    phase === "app" && !pushed && !showSettings && !keyboardUp && !(listShown && listSheetOpen);
 
   /*
    * Keep `showTabs` honest. Tabs can empty from several directions: closing the
@@ -332,8 +375,8 @@ function AppInner() {
       const started = await startTour(tour);
       if (!started) return false;
       setWorkspaceId(started.workspaceId);
-      if (tour.open === "graph") setShowGraph(true);
-      else if (tour.open === "tasks") setShowTasks(true);
+      if (tour.open === "graph") setTab("graph");
+      else if (tour.open === "tasks") setTab("tasks");
       else if (started.doc) openPage(started.doc);
       setPhase("app");
       return true;
@@ -371,8 +414,7 @@ function AppInner() {
         setShowSettings(false);
         clearTabs();
         setWorkspaceId(null);
-        setShowTasks(false);
-        setShowGraph(false);
+        setTab("pages");
         setSystemView(null);
         toast("Your session expired. Sign in again.");
         setPhase("auth");
@@ -415,21 +457,29 @@ function AppInner() {
         setActiveId(null);
         return true;
       }
-      if (showGraph) {
-        setShowGraph(false);
-        return true;
-      }
-      if (showTasks) {
-        setShowTasks(false);
-        return true;
-      }
+      // A shelf pops back to More, where it was opened.
       if (systemView) {
         setSystemView(null);
         return true;
       }
+      // The other tabs step back to Pages before the app goes to the
+      // background, the usual Android pattern for a bottom bar.
+      if (tab !== "pages") {
+        setTab("pages");
+        return true;
+      }
       return false;
-    }, [showSettings, showTabs, dismissTabs, hasOpenDoc, showGraph, showTasks, systemView]),
+    }, [showSettings, showTabs, dismissTabs, hasOpenDoc, systemView, tab]),
   );
+
+  const resetToSignIn = useCallback(() => {
+    setShowSettings(false);
+    clearTabs();
+    setWorkspaceId(null);
+    setTab("pages");
+    setSystemView(null);
+    setPhase("auth");
+  }, [clearTabs]);
 
   // Hold at the boot spinner until the icon font is ready — but never brick
   // the app if the load errors; icons degrade to blanks in that case.
@@ -453,18 +503,19 @@ function AppInner() {
         </View>
       )}
 
-        {phase === "onboarding" && <OnboardingScreen onConnected={goPostConfig} />}
+      {phase === "onboarding" && <OnboardingScreen onConnected={goPostConfig} />}
 
-        {phase === "auth" && (
-          <AuthScreen onAuthed={() => setPhase("app")} onSettings={() => setShowSettings(true)} />
-        )}
+      {phase === "auth" && (
+        <AuthScreen onAuthed={() => setPhase("app")} onSettings={() => setShowSettings(true)} />
+      )}
 
-        {/*
-          The list stays mounted under every other screen and is only hidden,
-          so coming back keeps its scroll position, search and label filter,
-          and does not reload with a spinner.
-        */}
-        {phase === "app" && (
+      {phase === "app" && (
+        <View style={styles.flex}>
+          {/*
+            The list stays mounted under every other screen and is only hidden,
+            so coming back keeps its scroll position, search and label filter,
+            and does not reload with a spinner.
+          */}
           <View style={[styles.flex, !listShown && styles.hidden]}>
             <DocListScreen
               visible={listShown}
@@ -473,21 +524,13 @@ function AppInner() {
               onWorkspace={setWorkspaceId}
               labelsShown={labelsShown}
               onToggleLabels={toggleLabels}
-              onTasks={() => setShowTasks(true)}
-              onGraph={() => setShowGraph(true)}
-              onSystem={setSystemView}
-              onSettings={() => setShowSettings(true)}
-              onLogout={async () => {
-                await api.logout();
-                clearTabs();
-                setPhase("auth");
-              }}
+              onSheetChange={setListSheetOpen}
+              onLoadError={setWorkspaceError}
+              retryKey={retryKey}
             />
           </View>
-        )}
 
-        {phase === "app" &&
-          (openDoc ? (
+          {openDoc ? (
             <EditorScreen
               key={openDoc.id}
               doc={openDoc}
@@ -497,18 +540,6 @@ function AppInner() {
               onBack={() => setActiveId(null)}
               onNavigateToDoc={openDocById}
               onRenamed={onDocRenamed}
-            />
-          ) : showGraph && workspaceId ? (
-            <GraphView
-              workspaceId={workspaceId}
-              onBack={() => setShowGraph(false)}
-              onOpenDoc={openDocById}
-            />
-          ) : showTasks && workspaceId ? (
-            <TasksScreen
-              workspaceId={workspaceId}
-              onBack={() => setShowTasks(false)}
-              onOpenTask={openDocById}
             />
           ) : systemView === "assets" && workspaceId ? (
             <AssetsScreen
@@ -523,7 +554,41 @@ function AppInner() {
               workspaceId={workspaceId}
               onBack={() => setSystemView(null)}
             />
-          ) : null)}
+          ) : tab === "tasks" ? (
+            workspaceId ? (
+              <TasksScreen
+                workspaceId={workspaceId}
+                onOpenTask={openDocById}
+                onGoToPages={() => setTab("pages")}
+              />
+            ) : (
+              <WorkspacePending title="Tasks" error={workspaceError} onRetry={retryWorkspace} />
+            )
+          ) : tab === "graph" ? (
+            workspaceId ? (
+              <GraphView workspaceId={workspaceId} onOpenDoc={openDocById} />
+            ) : (
+              <WorkspacePending title="Graph" error={workspaceError} onRetry={retryWorkspace} />
+            )
+          ) : tab === "more" ? (
+            <MoreScreen
+              email={sessionEmail()}
+              onSystem={(view) => {
+                if (workspaceId) setSystemView(view);
+                else toast(workspaceError ?? "Still loading your workspace.");
+              }}
+              onSettings={() => setShowSettings(true)}
+              onLogout={async () => {
+                await api.logout();
+                resetToSignIn();
+              }}
+            />
+          ) : null}
+        </View>
+      )}
+
+      {/* Above the bottom safe area: Screen pads it and paints it paper. */}
+      {tabBarShown ? <TabBar items={TABS} current={tab} onSelect={setTab} /> : null}
 
       {/*
         An overlay, not a sibling branch of the editor. Rendering it as a branch
@@ -548,22 +613,42 @@ function AppInner() {
         </View>
       )}
 
+      {/* A pushed screen over whatever is open, from More or the sign-in gear. */}
       {showSettings && (
-        <SettingsScreen
-          workspaceId={phase === "app" ? workspaceId : null}
-          onClose={() => setShowSettings(false)}
-          onWiped={() => {
-            setShowSettings(false);
-            clearTabs();
-            setWorkspaceId(null);
-            setShowTasks(false);
-            setShowGraph(false);
-            setSystemView(null);
-            setPhase("auth");
-          }}
-        />
+        <View style={styles.overlay}>
+          <SettingsScreen
+            workspaceId={phase === "app" ? workspaceId : null}
+            onClose={() => setShowSettings(false)}
+            onWiped={resetToSignIn}
+          />
+        </View>
       )}
     </Screen>
+  );
+}
+
+/**
+ * Tasks or Graph before the workspace is known (the page list sets it on its
+ * first load): the header and skeleton rows rather than a blank screen.
+ */
+function WorkspacePending({
+  title,
+  error,
+  onRetry,
+}: {
+  title: string;
+  error: string | null;
+  onRetry: () => void;
+}) {
+  const { colors, type } = useTheme();
+  const styles = useMemo(() => makeStyles(colors, type), [colors, type]);
+  return (
+    <View style={styles.flex}>
+      <ScreenHeader title={title} />
+      <View style={styles.page}>
+        {error ? <ErrorState message={error} onRetry={onRetry} /> : <SkeletonRows />}
+      </View>
+    </View>
   );
 }
 
@@ -754,11 +839,9 @@ function DocListScreen({
   onWorkspace,
   labelsShown,
   onToggleLabels,
-  onTasks,
-  onGraph,
-  onSystem,
-  onSettings,
-  onLogout,
+  onSheetChange,
+  onLoadError,
+  retryKey,
 }: {
   /** False while another screen covers the list (it stays mounted, hidden). */
   visible: boolean;
@@ -769,11 +852,16 @@ function DocListScreen({
   /** Label chips in view (filter row, bulk-label button); see onToggleLabels. */
   labelsShown: boolean;
   onToggleLabels: () => void;
-  onTasks: () => void;
-  onGraph: () => void;
-  onSystem: (view: SystemView) => void;
-  onSettings: () => void;
-  onLogout: () => void;
+  /**
+   * Whether one of this screen's sheets is open. The sheets live inside the
+   * list, which ends at the tab bar, so the app hides the bar meanwhile and
+   * the sheet reaches the bottom of the screen.
+   */
+  onSheetChange: (open: boolean) => void;
+  /** The workspace or page list failed to load (null once a load succeeds). */
+  onLoadError: (message: string | null) => void;
+  /** Bumped by a Retry outside this screen; a change reloads the list. */
+  retryKey: number;
 }) {
   const { colors, type } = useTheme();
   const styles = useMemo(() => makeStyles(colors, type), [colors, type]);
@@ -788,9 +876,9 @@ function DocListScreen({
   const [renameDoc, setRenameDoc] = useState<Document | null>(null);
   // "Move to…": the page being moved, while the destination picker is open.
   const [moveDoc, setMoveDoc] = useState<Document | null>(null);
-  // The overflow menu: the System shelves plus the app-level actions that used
-  // to sit loose in the topbar (web keeps the same split in its sidebar foot).
-  const [menuOpen, setMenuOpen] = useState(false);
+  // The header's "more" sheet: Expand all and Collapse all. (The System
+  // shelves and the app-level actions it used to hold live under More.)
+  const [treeMenuOpen, setTreeMenuOpen] = useState(false);
   // Workspace labels + doc→labels map, for the label filter chips.
   const [wsLabels, setWsLabels] = useState<Label[]>([]);
   const [docLabelIds, setDocLabelIds] = useState<Map<string, string[]>>(new Map());
@@ -826,7 +914,6 @@ function DocListScreen({
   const refreshSeq = useRef(0);
   const refresh = useCallback(async () => {
     const seq = ++refreshSeq.current;
-    setError(null);
     try {
       const ws = workspaceRef.current ?? (await ensureWorkspace());
       workspaceRef.current = ws;
@@ -836,6 +923,10 @@ function DocListScreen({
       // trashed pages, so the tree is exactly what it returns.
       const list = await api.listDocuments(ws);
       if (seq !== refreshSeq.current) return;
+      // Cleared only now: clearing it up front showed "Nothing here yet."
+      // over an empty list for as long as the retry was in flight.
+      setError(null);
+      onLoadError(null);
       setDocs(list);
       onDocs(list);
       // Labels are decoration — fetch them best-effort alongside the tree.
@@ -858,10 +949,20 @@ function DocListScreen({
     } catch (e) {
       // Leave the tabs alone on a failed load: an unreachable server is not
       // evidence that any page is gone.
+      if (seq !== refreshSeq.current) return;
       setError(friendly(e));
-      setDocs([]);
+      onLoadError(friendly(e));
+      // A list that had loaded stays on screen under the error line.
+      setDocs((cur) => cur ?? []);
     }
-  }, [onWorkspace, onDocs]);
+  }, [onWorkspace, onDocs, onLoadError]);
+
+  const lastRetry = useRef(retryKey);
+  useEffect(() => {
+    if (retryKey === lastRetry.current) return;
+    lastRetry.current = retryKey;
+    void refresh();
+  }, [retryKey, refresh]);
 
   useEffect(() => {
     refresh();
@@ -883,6 +984,11 @@ function DocListScreen({
       setRefreshing(false);
     }
   };
+
+  const anySheet = treeMenuOpen || !!actionsDoc || !!moveDoc || !!renameDoc;
+  useEffect(() => {
+    onSheetChange(anySheet);
+  }, [anySheet, onSheetChange]);
 
   const keyboardUp = useKeyboardVisible();
 
@@ -909,9 +1015,8 @@ function DocListScreen({
       return next;
     });
 
-  // Collapse/expand the whole tree in one tap (mirrors the web sidebar header):
-  // "Collapse all" while anything is open, flipping to "Expand all" once every
-  // parent is shut.
+  // Collapse or expand the whole tree in one tap (mirrors the web sidebar
+  // header), from the header's "more" sheet.
   const parentIds = useMemo(
     () =>
       docs
@@ -922,8 +1027,10 @@ function DocListScreen({
     [docs],
   );
   const allCollapsed = parentIds.length > 0 && parentIds.every((id) => collapsed.has(id));
-  const toggleCollapseAll = () => {
-    const next = allCollapsed ? new Set<string>() : new Set(parentIds);
+  const anyCollapsed = parentIds.some((id) => collapsed.has(id));
+  const setAllCollapsed = (shut: boolean) => {
+    setTreeMenuOpen(false);
+    const next = shut ? new Set(parentIds) : new Set<string>();
     setCollapsed(next);
     AsyncStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next])).catch(() => undefined);
   };
@@ -1025,12 +1132,6 @@ function DocListScreen({
     if (patch) await applyMove(doc, patch);
   };
 
-  /** Close the overflow menu, then run whatever it chose. */
-  const go = (action: () => void) => {
-    setMenuOpen(false);
-    action();
-  };
-
   // Categorized server search for the current query (labels + body text; the
   // title list itself still filters locally so it works offline).
   useEffect(() => {
@@ -1099,26 +1200,25 @@ function DocListScreen({
 
   return (
     <View style={styles.flex}>
-      <View style={styles.topbar}>
-        <Text style={[type.docTitle, styles.flex]} numberOfLines={1} adjustsFontSizeToFit>
-          Documents
-        </Text>
-        <IconButton
-          icon={allCollapsed ? "chevrons-down" : "chevrons-up"}
-          label={allCollapsed ? "Expand all" : "Collapse all"}
-          onPress={toggleCollapseAll}
-          disabled={parentIds.length === 0}
-        />
-        <IconButton
-          icon="tag"
-          label={labelsShown ? "Hide labels" : "Show labels"}
-          active={labelsShown}
-          onPress={onToggleLabels}
-        />
-        <IconButton icon="check-square" label="Tasks" onPress={onTasks} />
-        <IconButton icon="git-branch" label="Graph" onPress={onGraph} />
-        <IconButton icon="more-horizontal" label="Menu" onPress={() => setMenuOpen(true)} />
-      </View>
+      <ScreenHeader
+        title="Pages"
+        actions={
+          <>
+            {/* A switch, not a place: the active glyph is its only state. */}
+            <IconButton
+              icon="tag"
+              label={labelsShown ? "Hide labels" : "Show labels"}
+              active={labelsShown}
+              onPress={onToggleLabels}
+            />
+            <IconButton
+              icon="more-horizontal"
+              label="More page list actions"
+              onPress={() => setTreeMenuOpen(true)}
+            />
+          </>
+        }
+      />
 
       {docs && docs.length > 0 ? (
         <View style={styles.searchWrap}>
@@ -1127,7 +1227,9 @@ function DocListScreen({
       ) : null}
 
       {labelsShown && workspaceId && docs && docs.length > 0 ? (
-        <BulkLabelButton workspaceId={workspaceId} onError={(m) => toast(m)} />
+        <View style={layout.column}>
+          <BulkLabelButton workspaceId={workspaceId} onError={(m) => toast(m)} />
+        </View>
       ) : null}
 
       {/* An active filter keeps the row in view even with labels switched off,
@@ -1154,21 +1256,31 @@ function DocListScreen({
         </ScrollView>
       ) : null}
 
-      {error ? <Text style={[styles.error, styles.pad]}>{error}</Text> : null}
+      {/* The page plane starts here, below the desk's header and controls. */}
+      <View style={styles.page}>
+      {error && docs && docs.length > 0 ? <Text style={[styles.error, styles.pad]}>{error}</Text> : null}
 
       {docs === null ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={colors.accent} />
-        </View>
+        <SkeletonRows />
+      ) : error && docs.length === 0 ? (
+        <ErrorState
+          message={error}
+          onRetry={() => {
+            setDocs(null); // skeleton, not a flash of the empty state
+            void refresh();
+          }}
+        />
       ) : rows.length === 0 && !hasServerHits ? (
-        <View style={styles.center}>
-          <Text style={[type.docTitle, { color: colors.inkSoft, marginBottom: spacing.lg }]}>
-            {q ? "No pages match." : "Nothing here yet."}
-          </Text>
-          {q ? null : (
-            <Button label="Create your first page" onPress={() => createDoc(null)} loading={creating} />
-          )}
-        </View>
+        q ? (
+          <EmptyState line="No pages match." />
+        ) : (
+          <EmptyState
+            line="Nothing here yet."
+            actionLabel="Create your first page"
+            onAction={() => createDoc(null)}
+            loading={creating}
+          />
+        )
       ) : (
         <FlatList
           data={rows}
@@ -1193,7 +1305,7 @@ function DocListScreen({
                         accessibilityLabel={`Filter by label ${l.name}`}
                       >
                         <View style={styles.rowInner}>
-                          <Feather name="tag" size={14} color={colors.inkSoft} />
+                          <Feather name="tag" size={20} color={colors.inkSoft} />
                           <Text style={[type.docTitle, styles.flex]} numberOfLines={1}>
                             {l.name}
                           </Text>
@@ -1240,7 +1352,7 @@ function DocListScreen({
           }
           renderItem={({ item }) => (
             <Row
-              indent={item.depth * 20}
+              indent={item.depth * spacing.xxl}
               /*
                * A page with children is a container, and a tap on one almost
                * always means "show me what is inside" rather than "open this
@@ -1260,18 +1372,19 @@ function DocListScreen({
                 // present precisely where a tap does not open it.
                 item.hasChildren ? (
                   <IconButton
-                    icon="file-text"
-                    label="Open page"
+                    icon="arrow-right"
+                    label={`Open ${item.doc.title || "Untitled"}`}
                     onPress={() => onOpen(item.doc)}
                   />
                 ) : null
               }
             >
               <View style={styles.rowInner}>
+                {/* The chevron slot is kept on leaves too, so names line up. */}
                 {item.hasChildren ? (
                   <Pressable
                     onPress={() => toggleCollapse(item.doc.id)}
-                    hitSlop={hitSlop(24)}
+                    hitSlop={hitSlop(CHEVRON_SLOT)}
                     accessibilityRole="button"
                     accessibilityState={{ expanded: !collapsed.has(item.doc.id) }}
                     accessibilityLabel={collapsed.has(item.doc.id) ? "Expand" : "Collapse"}
@@ -1284,10 +1397,9 @@ function DocListScreen({
                     />
                   </Pressable>
                 ) : (
-                  <View style={styles.chevron}>
-                    <View style={styles.rowBullet} />
-                  </View>
+                  <View style={styles.chevron} />
                 )}
+                <PageIcon icon={item.doc.icon} />
                 <Text style={[type.docTitle, styles.flex]} numberOfLines={1}>
                   {item.doc.title || "Untitled"}
                 </Text>
@@ -1296,26 +1408,49 @@ function DocListScreen({
           )}
         />
       )}
+      </View>
 
-      {/* Hidden while typing: above the keyboard it covered the search results. */}
-      {keyboardUp ? null : (
-        <View style={styles.fab}>
-          <Button label="New page" icon="plus" onPress={() => createDoc(null)} loading={creating} />
-        </View>
+      {/* New page floats bottom right, 16 above the tab bar; the list is padded
+          by what it covers. Hidden while typing: above the keyboard it covered
+          the search results. */}
+      {keyboardUp || anySheet || !workspaceId || !docs || docs.length === 0 ? null : (
+        <Fab
+          label="New page"
+          onPress={() => createDoc(null)}
+          loading={creating}
+          style={styles.fab}
+        />
       )}
 
+      {treeMenuOpen ? (
+        <Sheet title="Pages" onClose={() => setTreeMenuOpen(false)} list>
+          <SheetItem
+            icon="chevrons-down"
+            label="Expand all"
+            disabled={!anyCollapsed}
+            onPress={() => setAllCollapsed(false)}
+          />
+          <SheetItem
+            icon="chevrons-up"
+            label="Collapse all"
+            disabled={parentIds.length === 0 || allCollapsed}
+            onPress={() => setAllCollapsed(true)}
+          />
+        </Sheet>
+      ) : null}
+
       {actionsDoc ? (
-        <Sheet title={actionsDoc.title || "Untitled"} onClose={() => setActionsDoc(null)}>
-          <Button
-            variant="secondary"
+        <Sheet title={actionsDoc.title || "Untitled"} onClose={() => setActionsDoc(null)} list>
+          <SheetItem
+            icon="edit-2"
             label="Rename"
             onPress={() => {
               setRenameDoc(actionsDoc);
               setActionsDoc(null);
             }}
           />
-          <Button
-            variant="secondary"
+          <SheetItem
+            icon="file-plus"
             label="Add subpage"
             onPress={() => {
               const d = actionsDoc;
@@ -1323,8 +1458,8 @@ function DocListScreen({
               createDoc(d.id);
             }}
           />
-          <Button
-            variant="secondary"
+          <SheetSeparator />
+          <SheetItem
             icon="corner-down-right"
             label="Move to…"
             onPress={() => {
@@ -1332,77 +1467,31 @@ function DocListScreen({
               setActionsDoc(null);
             }}
           />
-          <Button
-            variant="secondary"
-            icon="arrow-up"
-            label="Move up"
-            onPress={() => void nudge(actionsDoc, -1)}
-          />
-          <Button
-            variant="secondary"
-            icon="arrow-down"
-            label="Move down"
-            onPress={() => void nudge(actionsDoc, 1)}
-          />
-          <Button
-            variant="secondary"
-            label="Archive"
-            onPress={() => shelve(actionsDoc, "archive")}
-          />
-          <Button
-            variant="destructive"
+          <SheetItem icon="arrow-up" label="Move up" onPress={() => void nudge(actionsDoc, -1)} />
+          <SheetItem icon="arrow-down" label="Move down" onPress={() => void nudge(actionsDoc, 1)} />
+          <SheetItem icon="archive" label="Archive" onPress={() => shelve(actionsDoc, "archive")} />
+          <SheetSeparator />
+          <SheetItem
+            icon="trash-2"
             label="Move to trash"
+            tone="danger"
             onPress={() => shelve(actionsDoc, "trash")}
           />
         </Sheet>
       ) : null}
 
-      {menuOpen ? (
-        <Sheet title="Menu" onClose={() => setMenuOpen(false)}>
-          <Text style={type.label}>System</Text>
-          <Button
-            variant="secondary"
-            icon="paperclip"
-            label="Assets"
-            onPress={() => go(() => onSystem("assets"))}
-          />
-          <Button
-            variant="secondary"
-            icon="archive"
-            label="Archive"
-            onPress={() => go(() => onSystem("archive"))}
-          />
-          <Button
-            variant="secondary"
-            icon="trash-2"
-            label="Trash"
-            onPress={() => go(() => onSystem("trash"))}
-          />
-          <Text style={type.label}>App</Text>
-          <Button
-            variant="secondary"
-            icon="settings"
-            label="Settings"
-            onPress={() => go(onSettings)}
-          />
-          <Button variant="ghost" icon="log-out" label="Log out" onPress={() => go(onLogout)} />
-        </Sheet>
-      ) : null}
-
       {moveDoc ? (
-        <Sheet title={`Move "${moveDoc.title || "Untitled"}"`} onClose={() => setMoveDoc(null)}>
-          <ScrollView style={styles.movePicker} keyboardShouldPersistTaps="handled">
-            <Button
-              variant="secondary"
-              icon="home"
-              label="Top level"
-              onPress={() => void moveUnder(moveDoc, null)}
-            />
+        <Sheet title={`Move "${moveDoc.title || "Untitled"}"`} onClose={() => setMoveDoc(null)} list>
+          <ScrollView
+            style={styles.movePicker}
+            contentContainerStyle={styles.movePickerContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            <SheetItem icon="home" label="Top level" onPress={() => void moveUnder(moveDoc, null)} />
             {moveCandidates.map((d) => (
-              <Button
+              <SheetItem
                 key={d.id}
-                variant="secondary"
-                icon="file-text"
+                leading={<PageIcon icon={d.icon} />}
                 label={d.title || "Untitled"}
                 onPress={() => void moveUnder(moveDoc, d.id)}
               />
@@ -1415,6 +1504,28 @@ function DocListScreen({
     </View>
   );
 }
+
+/** The width of the chevron slot at the start of every page row. */
+const CHEVRON_SLOT = 24;
+
+/** A page's own icon (an emoji) at 20, or the file glyph when it has none. */
+function PageIcon({ icon }: { icon: string | null }) {
+  const { colors } = useTheme();
+  return (
+    <View style={pageIconStyles.slot} importantForAccessibility="no-hide-descendants">
+      {icon ? (
+        <Text style={pageIconStyles.emoji}>{icon}</Text>
+      ) : (
+        <Feather name="file-text" size={20} color={colors.inkSoft} />
+      )}
+    </View>
+  );
+}
+
+const pageIconStyles = StyleSheet.create({
+  slot: { width: 24, alignItems: "center", justifyContent: "center" },
+  emoji: { fontSize: 18, lineHeight: 24 },
+});
 
 function RenameSheet({
   doc,
@@ -1953,20 +2064,42 @@ function ConnectedEditor({
         />
       ) : null}
       {showPageMenu ? (
-        <Sheet title="Page" onClose={() => setShowPageMenu(false)}>
+        <Sheet title="Page" onClose={() => setShowPageMenu(false)} list>
+          {/* Grouped: what changes the page, what is about the page, the AI. */}
           {canWrite ? (
-            <Button
-              variant="secondary"
-              icon="paperclip"
-              label="Attach file"
-              onPress={() => {
-                setShowPageMenu(false);
-                void attachFile();
-              }}
-            />
+            <>
+              <SheetItem
+                icon="paperclip"
+                label="Attach file"
+                onPress={() => {
+                  setShowPageMenu(false);
+                  void attachFile();
+                }}
+              />
+              <SheetItem
+                icon="hash"
+                label="Render math"
+                loading={mathBusy}
+                onPress={async () => {
+                  setMathBusy(true);
+                  const n = (await editorRef.current?.renderMath()) ?? -1;
+                  setMathBusy(false);
+                  setShowPageMenu(false);
+                  toast(
+                    n === -2
+                      ? "Still working; the page may update in a moment."
+                      : n < 0
+                        ? "Couldn't convert this page."
+                        : n === 0
+                          ? "No literal math found in this page."
+                          : `Rendered ${n} formula${n === 1 ? "" : "s"}.`,
+                  );
+                }}
+              />
+              <SheetSeparator />
+            </>
           ) : null}
-          <Button
-            variant="secondary"
+          <SheetItem
             icon="clock"
             label="Version history"
             onPress={() => {
@@ -1974,8 +2107,7 @@ function ConnectedEditor({
               setShowHistory(true);
             }}
           />
-          <Button
-            variant="secondary"
+          <SheetItem
             icon="share"
             label="Share"
             onPress={() => {
@@ -1984,49 +2116,25 @@ function ConnectedEditor({
             }}
           />
           {ai?.available ? (
-            <Button
-              variant="secondary"
-              icon="zap"
-              label="AI actions"
-              onPress={() => {
-                setShowPageMenu(false);
-                setShowActions(true);
-              }}
-            />
-          ) : null}
-          {ai?.available ? (
-            <Button
-              variant="secondary"
-              icon="star"
-              label="AI Assist"
-              onPress={() => {
-                setShowPageMenu(false);
-                setShowAssist(true);
-              }}
-            />
-          ) : null}
-          {canWrite ? (
-            <Button
-              variant="secondary"
-              icon="hash"
-              label="Render math"
-              loading={mathBusy}
-              onPress={async () => {
-                setMathBusy(true);
-                const n = (await editorRef.current?.renderMath()) ?? -1;
-                setMathBusy(false);
-                setShowPageMenu(false);
-                toast(
-                  n === -2
-                    ? "Still working; the page may update in a moment."
-                    : n < 0
-                      ? "Couldn't convert this page."
-                      : n === 0
-                        ? "No literal math found in this page."
-                        : `Rendered ${n} formula${n === 1 ? "" : "s"}.`,
-                );
-              }}
-            />
+            <>
+              <SheetSeparator />
+              <SheetItem
+                icon="zap"
+                label="AI actions"
+                onPress={() => {
+                  setShowPageMenu(false);
+                  setShowActions(true);
+                }}
+              />
+              <SheetItem
+                icon="star"
+                label="AI Assist"
+                onPress={() => {
+                  setShowPageMenu(false);
+                  setShowAssist(true);
+                }}
+              />
+            </>
           ) : null}
         </Sheet>
       ) : null}
@@ -2169,6 +2277,12 @@ function EditorTopbar({
 
 /* -------------------------------------------------------------- Settings --- */
 
+/*
+ * Settings: a pushed screen in groups (DESIGN.md §6), opened from More or from
+ * the gear on the sign-in screen. It used to be one long sheet that mixed the
+ * server URLs, appearance, voice, the calendar feed, the showcase and the
+ * device wipe; each is its own section now, the wipe last and in danger.
+ */
 function SettingsScreen({
   workspaceId,
   onClose,
@@ -2197,10 +2311,17 @@ function SettingsScreen({
     };
   }, [workspaceId]);
 
+  // "Saved" shows for a moment. The screen stays open: it holds more than the
+  // server addresses now, and Back is one tap away.
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (savedTimer.current) clearTimeout(savedTimer.current);
+  }, []);
   const save = async () => {
     await saveSettings({ syncUrl, apiUrl } as ServerSettings);
     setSaved(true);
-    setTimeout(onClose, 400);
+    if (savedTimer.current) clearTimeout(savedTimer.current);
+    savedTimer.current = setTimeout(() => setSaved(false), 1500);
   };
 
   // Wipe everything this device holds: session tokens, server settings, theme
@@ -2227,55 +2348,92 @@ function SettingsScreen({
   };
 
   return (
-    <Sheet title="Settings" onClose={onClose}>
-      <Text style={[type.body, { color: colors.inkSoft }]}>
-        Point the app at your self-hosted Selfnote instance.
-      </Text>
-      <Input
-        value={apiUrl}
-        onChangeText={setApiUrl}
-        autoCapitalize="none"
-        autoCorrect={false}
-        placeholder={defaults.apiUrl}
-        label="API URL (HTTP)"
-      />
-      <Input
-        value={syncUrl}
-        onChangeText={setSyncUrl}
-        autoCapitalize="none"
-        autoCorrect={false}
-        placeholder={defaults.syncUrl}
-        label="Sync URL (WebSocket)"
-      />
-      <Text style={type.label}>Appearance</Text>
-      <View style={styles.segment}>
-        {(["system", "light", "dark"] as ThemeMode[]).map((m) => (
-          <View key={m} style={styles.flex}>
-            <Button
-              variant={mode === m ? "primary" : "secondary"}
-              label={m[0].toUpperCase() + m.slice(1)}
-              onPress={() => setMode(m)}
-            />
-          </View>
-        ))}
+    <View style={styles.flex}>
+      <View style={styles.topbar}>
+        <IconButton icon="chevron-left" label="Back" onPress={onClose} />
+        <Text style={[type.docTitle, styles.flex]} numberOfLines={1}>
+          Settings
+        </Text>
       </View>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.settingsBody}
+          keyboardShouldPersistTaps="handled"
+        >
+          <ListSection title="Server" padded>
+            <Text style={[type.body, { color: colors.inkSoft }]}>
+              Point the app at your self-hosted Selfnote instance.
+            </Text>
+            <Input
+              value={apiUrl}
+              onChangeText={setApiUrl}
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder={defaults.apiUrl}
+              label="API URL (HTTP)"
+            />
+            <Input
+              value={syncUrl}
+              onChangeText={setSyncUrl}
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder={defaults.syncUrl}
+              label="Sync URL (WebSocket)"
+            />
+            <Button label={saved ? "Saved" : "Save"} onPress={save} />
+            <Text style={type.meta}>
+              Defaults: {defaults.apiUrl} · {defaults.syncUrl}
+            </Text>
+          </ListSection>
 
-      <Button label={saved ? "Saved" : "Save"} onPress={save} />
-      <Text style={type.meta}>
-        Defaults: {defaults.apiUrl} · {defaults.syncUrl}
-      </Text>
+          <ListSection title="Appearance" padded>
+            <SegmentedControl
+              accessibilityLabel="Theme"
+              options={(["system", "light", "dark"] as ThemeMode[]).map((m) => ({
+                value: m,
+                label: m[0].toUpperCase() + m.slice(1),
+              }))}
+              value={mode}
+              onChange={setMode}
+            />
+          </ListSection>
 
-      {aiAvailable ? <VoiceSection /> : null}
+          {aiAvailable ? (
+            <ListSection title="Voice" padded>
+              <VoiceSection />
+            </ListSection>
+          ) : null}
 
-      {workspaceId ? <CalendarFeedSection workspaceId={workspaceId} /> : null}
+          {workspaceId ? (
+            <ListSection title="Calendar feed" padded>
+              <CalendarFeedSection workspaceId={workspaceId} />
+            </ListSection>
+          ) : null}
 
-      <Text style={type.label}>Design</Text>
-      <Button variant="secondary" label="Component showcase" onPress={() => setShowcase(true)} />
+          <ListSection title="Design">
+            <ListRow
+              icon="grid"
+              label="Component showcase"
+              chevron
+              onPress={() => setShowcase(true)}
+            />
+          </ListSection>
+
+          <ListSection title="This device">
+            <ListRow
+              icon="trash-2"
+              label="Delete all data on this phone"
+              tone="danger"
+              onPress={deleteAllData}
+            />
+          </ListSection>
+        </ScrollView>
+      </KeyboardAvoidingView>
       {showcase ? <ShowcaseScreen onClose={() => setShowcase(false)} /> : null}
-
-      <Text style={type.label}>This device</Text>
-      <Button variant="destructive" label="Delete all data on this phone" onPress={deleteAllData} />
-    </Sheet>
+    </View>
   );
 }
 
@@ -2306,19 +2464,25 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    minHeight: sizing.row,
+    minHeight: sizing.bar,
     paddingHorizontal: spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: colors.hairline,
     backgroundColor: colors.paper,
   },
-  searchWrap: { paddingHorizontal: spacing.gutter, paddingVertical: spacing.md },
-  segment: { flexDirection: "row", gap: spacing.sm },
+  // The page plane of a list screen: below a hairline, on surface.
+  page: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.hairline,
+  },
+  searchWrap: { ...layout.column, paddingHorizontal: spacing.gutter, paddingBottom: spacing.md },
+  settingsBody: { ...layout.column, paddingBottom: spacing.huge },
   rowInner: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  rowBullet: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.inkFaint },
   // flexShrink: 0 — when the page list below grows (e.g. expanding a subtree),
   // the flex column would otherwise compress this row and clip the chips.
-  labelFilterRow: { flexGrow: 0, flexShrink: 0 },
+  labelFilterRow: { ...layout.column, flexGrow: 0, flexShrink: 0 },
   labelFilterContent: {
     gap: spacing.xs,
     paddingHorizontal: spacing.md,
@@ -2336,13 +2500,16 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
   searchHint: { fontSize: 13, color: colors.inkSoft },
   searchSnippet: { fontSize: 13, color: colors.inkSoft, marginTop: 2 },
   searchMark: { color: colors.ink, fontWeight: "600" },
-  chevron: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
+  chevron: { width: CHEVRON_SLOT, height: CHEVRON_SLOT, alignItems: "center", justifyContent: "center" },
   // Bounded so a large workspace's picker cannot push the sheet off-screen.
-  movePicker: { maxHeight: 360 },
+  // It bleeds like the sheet's own scroller so its SheetItems are not clipped.
+  movePicker: { maxHeight: 360, marginHorizontal: -spacing.md },
+  movePickerContent: { paddingHorizontal: spacing.md },
   // Covers the mounted screen rather than replacing it (see the tab switcher).
   overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.paper },
   error: { ...type.body, color: colors.danger },
-  listPad: { paddingBottom: 96 },
+  // Clear of the FAB: its height plus the 16 under it and 16 of air above.
+  listPad: { ...layout.column, paddingBottom: sizing.fab + spacing.lg * 2 },
   offlineBanner: {
     flexDirection: "row",
     alignItems: "center",
@@ -2369,7 +2536,7 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
   },
   proposalText: { ...type.meta, color: colors.ink, flexShrink: 1, fontFamily: fonts.sansSemiBold },
   proposalAction: { ...type.button, color: colors.accent },
-  fab: { position: "absolute", left: spacing.gutter, right: spacing.gutter, bottom: spacing.xxl, ...shadow.floating, borderRadius: radius.md },
+  fab: { position: "absolute", right: spacing.lg, bottom: spacing.lg },
   taskControls: {
     paddingHorizontal: spacing.gutter,
     paddingTop: spacing.md,

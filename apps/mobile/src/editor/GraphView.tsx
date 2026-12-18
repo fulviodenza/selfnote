@@ -1,6 +1,6 @@
 /**
  * Graph view (docs/features/backlinks-graph.md §5) — the mobile parity for web's
- * GraphView, reachable from the document-list topbar, explorable in 2D or 3D.
+ * GraphView, the Graph tab of the bottom bar, explorable in 2D or 3D.
  *
  * Fetches GET /workspaces/:id/graph and lays it out with d3-force-3d (the
  * d3-force API with a third dimension; no server-side layout, matching web).
@@ -16,7 +16,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   PanResponder,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -35,14 +34,13 @@ import {
 import { api, type DocumentRef, type GraphEdge } from "../api";
 import { spacing } from "../theme";
 import { useTheme } from "../theme-context";
-import { IconButton } from "../ui";
+import { EmptyState, ErrorState, ScreenHeader, SegmentedControl } from "../ui";
 
 export interface GraphViewProps {
   workspaceId: string;
   /** The doc currently open in the editor (highlighted), if any. */
   activeId?: string | null;
   offline?: boolean;
-  onBack: () => void;
   /** Tapping a node opens that document (and typically closes the graph). */
   onOpenDoc: (id: string) => void;
 }
@@ -68,7 +66,6 @@ export function GraphView({
   workspaceId,
   activeId,
   offline = false,
-  onBack,
   onOpenDoc,
 }: GraphViewProps) {
   const { colors, type } = useTheme();
@@ -78,6 +75,8 @@ export function GraphView({
   const [edges, setEdges] = useState<GraphEdge[]>([]);
   const [error, setError] = useState(false);
   const [mode, setMode] = useState<GraphMode>("3d");
+  // Bumped by Retry to run the fetch again.
+  const [reloadKey, setReloadKey] = useState(0);
   // Force a re-render as the simulation ticks (positions live on the sim nodes).
   const [, setTick] = useState(0);
 
@@ -117,7 +116,7 @@ export function GraphView({
     return () => {
       alive = false;
     };
-  }, [workspaceId, offline]);
+  }, [workspaceId, offline, reloadKey]);
 
   // (Re)build and run the force simulation whenever the graph data or the
   // dimensionality changes. The sim runs around the ORIGIN; projection adds
@@ -313,43 +312,33 @@ export function GraphView({
 
   return (
     <View style={styles.flex}>
-      <View style={[styles.topbar, { borderBottomColor: colors.hairline, backgroundColor: colors.paper }]}>
-        <IconButton icon="chevron-left" label="Back to documents" onPress={onBack} />
-        <Text style={[type.docTitle, styles.flex]} numberOfLines={1}>
-          Graph
-        </Text>
-        <View style={[styles.modeSwitch, { borderColor: colors.hairline }]}>
-          {(["2d", "3d"] as const).map((m) => (
-            <Pressable
-              key={m}
-              onPress={() => setMode(m)}
-              style={[styles.modeBtn, mode === m && { backgroundColor: colors.accentWash }]}
-              accessibilityRole="button"
-              accessibilityState={{ selected: mode === m }}
-            >
-              <Text
-                style={[
-                  styles.modeText,
-                  { color: mode === m ? colors.accent : colors.inkSoft },
-                ]}
-              >
-                {m.toUpperCase()}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      </View>
+      <ScreenHeader
+        title="Graph"
+        actions={
+          <SegmentedControl
+            fit
+            accessibilityLabel="Graph view"
+            options={[
+              { value: "2d", label: "2D" },
+              { value: "3d", label: "3D" },
+            ]}
+            value={mode}
+            onChange={setMode}
+          />
+        }
+      />
 
+      <View style={[styles.page, { borderTopColor: colors.hairline, backgroundColor: colors.surface }]}>
       {offline ? (
         <Placeholder text="The graph is unavailable offline." />
       ) : error ? (
-        <Placeholder text="Couldn't load the graph." />
+        <ErrorState message="Couldn't load the graph." onRetry={() => setReloadKey((k) => k + 1)} />
       ) : nodes === null ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.accent} />
         </View>
       ) : nodes.length === 0 ? (
-        <Placeholder text="No notes to graph yet." />
+        <EmptyState line="No pages to graph yet." />
       ) : (
         <View
           style={[styles.canvas, { backgroundColor: colors.surface }]}
@@ -417,6 +406,7 @@ export function GraphView({
           </Text>
         </View>
       )}
+      </View>
     </View>
   );
 }
@@ -441,14 +431,8 @@ function truncate(s: string, max = 18) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xxl },
-  topbar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.md,
-    minHeight: 56,
-    borderBottomWidth: 1,
-  },
+  // Full bleed (no centred column): the canvas is the content.
+  page: { flex: 1, borderTopWidth: 1 },
   canvas: { flex: 1, overflow: "hidden" },
   hint: {
     position: "absolute",
@@ -457,12 +441,4 @@ const styles = StyleSheet.create({
     bottom: spacing.lg,
     textAlign: "center",
   },
-  modeSwitch: {
-    flexDirection: "row",
-    borderWidth: 1,
-    borderRadius: 8,
-    overflow: "hidden",
-  },
-  modeBtn: { paddingHorizontal: 10, paddingVertical: 4 },
-  modeText: { fontSize: 13, fontWeight: "600" },
 });

@@ -27,7 +27,8 @@ import { fonts, radius, shadow, sizing, spacing } from "../theme";
 import type { Palette, TypeRoles } from "../theme";
 import { useTheme } from "../theme-context";
 import { relativeTime } from "../components/history/format";
-import { Button, IconButton, Sheet, useToast } from "../ui";
+import { Button, Sheet, useToast } from "../ui";
+import { Feather } from "@expo/vector-icons";
 
 /** The web origin that serves `/shared/:id` (strip the trailing `/api`). */
 function shareOrigin(): string {
@@ -124,7 +125,7 @@ export function ShareAnalyticsSheet({
               data={shares}
               keyExtractor={(s) => s.id}
               style={styles.list}
-              contentContainerStyle={shares.length === 0 ? styles.emptyContainer : undefined}
+              contentContainerStyle={[styles.listContent, shares.length === 0 && styles.emptyContainer]}
               refreshControl={
                 <RefreshControl
                   refreshing={refreshing}
@@ -147,7 +148,10 @@ export function ShareAnalyticsSheet({
   );
 }
 
-/** One share link: URL + copy, mode badge, view count, and last-viewed time. */
+/**
+ * One share link as a sheet row: the whole row copies the URL (DESIGN.md §5,
+ * sheets are lists). Mode badge, the URL, then views and last-viewed below.
+ */
 function ShareRow({ share, onCopy }: { share: ShareAnalytics; onCopy: () => void }) {
   const { colors, type } = useTheme();
   const styles = useMemo(() => makeStyles(colors, type), [colors, type]);
@@ -155,41 +159,52 @@ function ShareRow({ share, onCopy }: { share: ShareAnalytics; onCopy: () => void
   const views = `${share.view_count} view${share.view_count === 1 ? "" : "s"}`;
 
   return (
-    <View style={styles.row}>
-      <View style={styles.rowTop}>
-        <Text
-          style={[styles.badge, share.mode === "rw" && styles.badgeRw]}
-          accessibilityLabel={share.mode === "rw" ? "Can edit" : "Read only"}
-        >
-          {share.mode}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Copy share link, ${share.mode === "rw" ? "can edit" : "read only"}, ${views}`}
+      onPress={onCopy}
+      style={({ pressed }) => [
+        styles.row,
+        { backgroundColor: pressed ? colors.surfaceSunken : "transparent" },
+      ]}
+    >
+      <View style={styles.rowBody}>
+        <View style={styles.rowTop}>
+          <Text style={[styles.badge, share.mode === "rw" && styles.badgeRw]}>{share.mode}</Text>
+          <Text style={[type.body, styles.url]} numberOfLines={1}>
+            {absoluteShareUrl(share.url)}
+          </Text>
+        </View>
+        <Text style={type.meta}>
+          {views} · Last viewed {lastViewed}
         </Text>
-        <Text style={[type.meta, styles.url]} numberOfLines={1} selectable>
-          {absoluteShareUrl(share.url)}
-        </Text>
-        <IconButton icon="copy" label="Copy share link" onPress={onCopy} />
       </View>
-      <View style={styles.stats}>
-        <Text style={type.meta}>{views}</Text>
-        <Text style={[type.meta, styles.dot]}>·</Text>
-        <Text style={type.meta}>Last viewed {lastViewed}</Text>
-      </View>
-    </View>
+      <Feather name="copy" size={20} color={colors.inkSoft} />
+    </Pressable>
   );
 }
 
 const makeStyles = (colors: Palette, type: TypeRoles) =>
   StyleSheet.create({
     loading: { alignSelf: "center", paddingVertical: spacing.xl },
-    list: { maxHeight: 360 },
+    // Widened by the rows' bleed so the pressed tint is not clipped.
+    list: { maxHeight: 360, marginHorizontal: -spacing.md },
+    listContent: { paddingHorizontal: spacing.md },
     emptyContainer: { paddingVertical: spacing.xl },
     empty: { textAlign: "center", color: colors.inkSoft },
+    // A SheetItem's shape (52, no border, pressed tint), two lines tall.
     row: {
-      paddingVertical: spacing.md,
-      gap: spacing.xs,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.hairline,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.md,
+      minHeight: sizing.row,
+      paddingVertical: spacing.sm,
+      marginHorizontal: -spacing.md,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.sm,
     },
-    rowTop: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: sizing.minTarget },
+    rowBody: { flex: 1, gap: spacing.xs },
+    rowTop: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
     badge: {
       ...type.meta,
       color: colors.inkSoft,
@@ -202,6 +217,4 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
     },
     badgeRw: { color: colors.accent, backgroundColor: colors.accentWash },
     url: { flex: 1, color: colors.ink },
-    stats: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
-    dot: { color: colors.inkFaint },
   });
