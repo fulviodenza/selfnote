@@ -105,6 +105,47 @@ export function editorHtml(theme: "light" | "dark"): string {
       #root .bn-default-styles {
         font-family: Georgia, "Iowan Old Style", "Noto Serif", serif;
         font-size: 17px;
+        line-height: 1.65;
+      }
+      /* The document scale shared with the web editor (docs/DESIGN.md F2):
+         body 17/1.65, headings serif 600 in ink at 32/1.2, 24/1.3, 19/1.4.
+         BlockNote sizes headings through --level, so both are set. */
+      #root .bn-block-content[data-content-type="heading"] .bn-inline-content {
+        color: var(--ink); font-weight: 600;
+      }
+      #root .bn-block-content[data-content-type="heading"][data-level="1"] { --level: 32px; }
+      #root .bn-block-content[data-content-type="heading"][data-level="1"] .bn-inline-content {
+        font-size: 32px; line-height: 1.2;
+      }
+      #root .bn-block-content[data-content-type="heading"][data-level="2"] { --level: 24px; }
+      #root .bn-block-content[data-content-type="heading"][data-level="2"] .bn-inline-content {
+        font-size: 24px; line-height: 1.3;
+      }
+      #root .bn-block-content[data-content-type="heading"][data-level="3"] { --level: 19px; }
+      #root .bn-block-content[data-content-type="heading"][data-level="3"] .bn-inline-content {
+        font-size: 19px; line-height: 1.4;
+      }
+      #root .bn-editor a { color: var(--accent); }
+      /* The custom checkbox (the app's Checkbox, in CSS): a soft outline, and
+         the accent fill with a check once ticked. The check is drawn in the
+         surface colour, which reads on the accent in both themes. */
+      #root .bn-block-content[data-content-type="checkListItem"] input[type="checkbox"] {
+        -webkit-appearance: none; appearance: none;
+        width: 18px; height: 18px; margin: 0; box-sizing: border-box;
+        border: 1.5px solid var(--ink-faint); border-radius: 4px;
+        background: var(--surface); cursor: pointer;
+        display: inline-grid; place-content: center;
+      }
+      #root .bn-block-content[data-content-type="checkListItem"] input[type="checkbox"]:checked {
+        background: var(--accent); border-color: var(--accent);
+      }
+      #root .bn-block-content[data-content-type="checkListItem"] input[type="checkbox"]:checked::after {
+        content: ""; width: 5px; height: 9px; margin-top: -2px;
+        border: solid var(--surface); border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
+      #root .bn-block-content[data-content-type="checkListItem"] input[type="checkbox"]:focus-visible {
+        outline: 2px solid var(--accent); outline-offset: 2px;
       }
       /* Math (mirrors MATH_CSS in packages/editor/src/math.tsx). */
       .math-block { margin: 10px 0; padding: 8px 12px; border-radius: 12px; overflow-x: auto; text-align: center; }
