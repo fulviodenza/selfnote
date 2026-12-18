@@ -60,9 +60,10 @@ export function TasksScreen({
   const load = useCallback(
     async (isRefresh = false) => {
       if (isRefresh) setRefreshing(true);
-      setError(null);
       try {
         const list = await api.listTasks({ workspace_id: workspaceId, limit: 500 });
+        // Cleared on success only, so a retry never flashes the empty state.
+        setError(null);
         setTasks(list);
       } catch (e) {
         setError(e instanceof Error ? e.message.slice(0, 160) : String(e));

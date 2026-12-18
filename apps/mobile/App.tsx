@@ -177,6 +177,17 @@ function AppInner() {
   const keyboardUp = useKeyboardVisible();
   // A sheet of the page list is open; it covers where the tab bar would be.
   const [listSheetOpen, setListSheetOpen] = useState(false);
+  /*
+   * The Pages list owns the workspace load. Its failure is reported up so
+   * Tasks and Graph, which wait on the workspace, can show it with a Retry
+   * instead of skeleton rows that never resolve.
+   */
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
+  const retryWorkspace = useCallback(() => {
+    setWorkspaceError(null);
+    setRetryKey((k) => k + 1);
+  }, []);
 
   const [labelsShown, setLabelsShown] = useState(false);
   useEffect(() => {
@@ -514,6 +525,8 @@ function AppInner() {
               labelsShown={labelsShown}
               onToggleLabels={toggleLabels}
               onSheetChange={setListSheetOpen}
+              onLoadError={setWorkspaceError}
+              retryKey={retryKey}
             />
           </View>
 
@@ -549,18 +562,21 @@ function AppInner() {
                 onGoToPages={() => setTab("pages")}
               />
             ) : (
-              <WorkspacePending title="Tasks" />
+              <WorkspacePending title="Tasks" error={workspaceError} onRetry={retryWorkspace} />
             )
           ) : tab === "graph" ? (
             workspaceId ? (
               <GraphView workspaceId={workspaceId} onOpenDoc={openDocById} />
             ) : (
-              <WorkspacePending title="Graph" />
+              <WorkspacePending title="Graph" error={workspaceError} onRetry={retryWorkspace} />
             )
           ) : tab === "more" ? (
             <MoreScreen
               email={sessionEmail()}
-              onSystem={setSystemView}
+              onSystem={(view) => {
+                if (workspaceId) setSystemView(view);
+                else toast(workspaceError ?? "Still loading your workspace.");
+              }}
               onSettings={() => setShowSettings(true)}
               onLogout={async () => {
                 await api.logout();
@@ -615,14 +631,22 @@ function AppInner() {
  * Tasks or Graph before the workspace is known (the page list sets it on its
  * first load): the header and skeleton rows rather than a blank screen.
  */
-function WorkspacePending({ title }: { title: string }) {
+function WorkspacePending({
+  title,
+  error,
+  onRetry,
+}: {
+  title: string;
+  error: string | null;
+  onRetry: () => void;
+}) {
   const { colors, type } = useTheme();
   const styles = useMemo(() => makeStyles(colors, type), [colors, type]);
   return (
     <View style={styles.flex}>
       <ScreenHeader title={title} />
       <View style={styles.page}>
-        <SkeletonRows />
+        {error ? <ErrorState message={error} onRetry={onRetry} /> : <SkeletonRows />}
       </View>
     </View>
   );
@@ -816,6 +840,8 @@ function DocListScreen({
   labelsShown,
   onToggleLabels,
   onSheetChange,
+  onLoadError,
+  retryKey,
 }: {
   /** False while another screen covers the list (it stays mounted, hidden). */
   visible: boolean;
@@ -832,6 +858,10 @@ function DocListScreen({
    * the sheet reaches the bottom of the screen.
    */
   onSheetChange: (open: boolean) => void;
+  /** The workspace or page list failed to load (null once a load succeeds). */
+  onLoadError: (message: string | null) => void;
+  /** Bumped by a Retry outside this screen; a change reloads the list. */
+  retryKey: number;
 }) {
   const { colors, type } = useTheme();
   const styles = useMemo(() => makeStyles(colors, type), [colors, type]);
@@ -884,7 +914,6 @@ function DocListScreen({
   const refreshSeq = useRef(0);
   const refresh = useCallback(async () => {
     const seq = ++refreshSeq.current;
-    setError(null);
     try {
       const ws = workspaceRef.current ?? (await ensureWorkspace());
       workspaceRef.current = ws;
@@ -894,6 +923,10 @@ function DocListScreen({
       // trashed pages, so the tree is exactly what it returns.
       const list = await api.listDocuments(ws);
       if (seq !== refreshSeq.current) return;
+      // Cleared only now: clearing it up front showed "Nothing here yet."
+      // over an empty list for as long as the retry was in flight.
+      setError(null);
+      onLoadError(null);
       setDocs(list);
       onDocs(list);
       // Labels are decoration — fetch them best-effort alongside the tree.
@@ -916,10 +949,20 @@ function DocListScreen({
     } catch (e) {
       // Leave the tabs alone on a failed load: an unreachable server is not
       // evidence that any page is gone.
+      if (seq !== refreshSeq.current) return;
       setError(friendly(e));
-      setDocs([]);
+      onLoadError(friendly(e));
+      // A list that had loaded stays on screen under the error line.
+      setDocs((cur) => cur ?? []);
     }
-  }, [onWorkspace, onDocs]);
+  }, [onWorkspace, onDocs, onLoadError]);
+
+  const lastRetry = useRef(retryKey);
+  useEffect(() => {
+    if (retryKey === lastRetry.current) return;
+    lastRetry.current = retryKey;
+    void refresh();
+  }, [retryKey, refresh]);
 
   useEffect(() => {
     refresh();
@@ -1184,7 +1227,9 @@ function DocListScreen({
       ) : null}
 
       {labelsShown && workspaceId && docs && docs.length > 0 ? (
-        <BulkLabelButton workspaceId={workspaceId} onError={(m) => toast(m)} />
+        <View style={layout.column}>
+          <BulkLabelButton workspaceId={workspaceId} onError={(m) => toast(m)} />
+        </View>
       ) : null}
 
       {/* An active filter keeps the row in view even with labels switched off,
@@ -1368,7 +1413,7 @@ function DocListScreen({
       {/* New page floats bottom right, 16 above the tab bar; the list is padded
           by what it covers. Hidden while typing: above the keyboard it covered
           the search results. */}
-      {keyboardUp || docs === null ? null : (
+      {keyboardUp || anySheet || !workspaceId || !docs || docs.length === 0 ? null : (
         <Fab
           label="New page"
           onPress={() => createDoc(null)}
@@ -2437,7 +2482,7 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
   rowInner: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   // flexShrink: 0 — when the page list below grows (e.g. expanding a subtree),
   // the flex column would otherwise compress this row and clip the chips.
-  labelFilterRow: { flexGrow: 0, flexShrink: 0 },
+  labelFilterRow: { ...layout.column, flexGrow: 0, flexShrink: 0 },
   labelFilterContent: {
     gap: spacing.xs,
     paddingHorizontal: spacing.md,

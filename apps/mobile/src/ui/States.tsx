@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from "react-native";
-import { radius, sizing, spacing } from "../theme";
+import { layout, radius, sizing, spacing } from "../theme";
 import { useTheme } from "../theme-context";
 import { Button } from "./Button";
 
@@ -14,7 +14,7 @@ import { Button } from "./Button";
 export function SkeletonRows({ count = 6 }: { count?: number }) {
   const { colors } = useTheme();
   return (
-    <View accessibilityLabel="Loading" accessibilityRole="progressbar">
+    <View style={layout.column} accessibilityLabel="Loading" accessibilityRole="progressbar">
       {Array.from({ length: count }, (_, i) => (
         <View key={i} style={[styles.row, { borderBottomColor: colors.hairline }]}>
           <View style={[styles.dot, { backgroundColor: colors.surfaceSunken }]} />

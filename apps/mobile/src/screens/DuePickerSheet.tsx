@@ -13,7 +13,7 @@ import DateTimePicker, {
 } from "@react-native-community/datetimepicker";
 import type { Task, UpdateTaskBody } from "../api";
 import { dueLabel } from "../tasks";
-import { sizing } from "../theme";
+import { sizing, spacing } from "../theme";
 import { useTheme } from "../theme-context";
 import { Button, Sheet, SheetItem, SheetSeparator } from "../ui";
 
@@ -69,7 +69,7 @@ export function DuePickerSheet({
       </View>
 
       {Platform.OS === "android" ? (
-        <View>
+        <View style={styles.items}>
           <SheetItem icon="calendar" label="Pick date" onPress={() => setShowDate(true)} />
           {!allDay ? (
             <SheetItem icon="clock" label="Pick time" onPress={() => setShowTime(true)} />
@@ -113,7 +113,7 @@ export function DuePickerSheet({
 
       <Button label="Set due date" onPress={apply} />
       {task.due_at ? (
-        <View>
+        <View style={styles.items}>
           <SheetSeparator />
           <SheetItem icon="x-circle" label="Clear due date" tone="danger" onPress={clear} />
         </View>
@@ -131,6 +131,9 @@ function defaultDue(): Date {
 }
 
 const styles = StyleSheet.create({
+  // SheetItems bleed by spacing.md; in this scrolling sheet that bleed is clipped,
+  // so the rows sit in from the edge by the same amount.
+  items: { paddingHorizontal: spacing.md },
   previewRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   allDayRow: {
     flexDirection: "row",

@@ -48,18 +48,8 @@ export function SheetItem({
   const { colors, type } = useTheme();
   const color = disabled ? colors.inkFaint : tone === "danger" ? colors.danger : colors.ink;
   const iconColor = disabled ? colors.inkFaint : tone === "danger" ? colors.danger : colors.inkSoft;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled: disabled || loading, selected }}
-      disabled={disabled || loading}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.item,
-        { backgroundColor: pressed ? colors.surfaceSunken : "transparent" },
-      ]}
-    >
+  const main = (
+    <>
       {leading ? (
         <View style={styles.icon}>{leading}</View>
       ) : icon ? (
@@ -72,8 +62,46 @@ export function SheetItem({
       </Text>
       {loading ? <ActivityIndicator color={colors.accent} /> : null}
       {!loading && selected ? <Feather name="check" size={20} color={colors.accent} /> : null}
+    </>
+  );
+  const a11y = {
+    accessibilityRole: "button" as const,
+    accessibilityLabel: accessibilityLabel ?? label,
+    accessibilityState: { disabled: disabled || loading, selected },
+    disabled: disabled || loading,
+    onPress,
+  };
+  if (!trailing) {
+    return (
+      <Pressable
+        {...a11y}
+        style={({ pressed }) => [
+          styles.item,
+          { backgroundColor: pressed ? colors.surfaceSunken : "transparent" },
+        ]}
+      >
+        {main}
+      </Pressable>
+    );
+  }
+  /*
+   * With a trailing control the row is a plain View and the two pressables are
+   * siblings: nested inside one accessible Pressable, VoiceOver reads the row
+   * as a single button and the trailing control cannot be reached.
+   */
+  return (
+    <View style={styles.item}>
+      <Pressable
+        {...a11y}
+        style={({ pressed }) => [
+          styles.main,
+          { backgroundColor: pressed ? colors.surfaceSunken : "transparent" },
+        ]}
+      >
+        {main}
+      </Pressable>
       {trailing}
-    </Pressable>
+    </View>
   );
 }
 
@@ -91,6 +119,14 @@ const styles = StyleSheet.create({
     minHeight: sizing.row,
     marginHorizontal: -spacing.md,
     paddingHorizontal: spacing.md,
+    borderRadius: radius.sm,
+  },
+  main: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minHeight: sizing.row,
     borderRadius: radius.sm,
   },
   icon: { width: 24, alignItems: "center", justifyContent: "center" },

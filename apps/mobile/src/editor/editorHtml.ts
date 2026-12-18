@@ -105,15 +105,21 @@ export function editorHtml(theme: "light" | "dark"): string {
       #root .bn-default-styles {
         font-family: Georgia, "Iowan Old Style", "Noto Serif", serif;
         font-size: 17px;
-        line-height: 1.65;
       }
+      /* BlockNote sets line-height on each block, between the root and the
+         text, so the body leading has to be set there to take effect. */
+      #root .bn-block-outer { line-height: 1.65; }
       /* The document scale shared with the web editor (docs/DESIGN.md F2):
          body 17/1.65, headings serif 600 in ink at 32/1.2, 24/1.3, 19/1.4.
-         BlockNote sizes headings through --level, so both are set. */
+         BlockNote sizes headings through --level, so both are set. It also
+         leaves data-level off a level 1 heading (the default value of a prop
+         is not written to the DOM), so level 1 is matched by its absence. */
       #root .bn-block-content[data-content-type="heading"] .bn-inline-content {
         color: var(--ink); font-weight: 600;
       }
+      #root .bn-block-content[data-content-type="heading"]:not([data-level]),
       #root .bn-block-content[data-content-type="heading"][data-level="1"] { --level: 32px; }
+      #root .bn-block-content[data-content-type="heading"]:not([data-level]) .bn-inline-content,
       #root .bn-block-content[data-content-type="heading"][data-level="1"] .bn-inline-content {
         font-size: 32px; line-height: 1.2;
       }
@@ -131,7 +137,7 @@ export function editorHtml(theme: "light" | "dark"): string {
          surface colour, which reads on the accent in both themes. */
       #root .bn-block-content[data-content-type="checkListItem"] input[type="checkbox"] {
         -webkit-appearance: none; appearance: none;
-        width: 18px; height: 18px; margin: 0; box-sizing: border-box;
+        width: 18px; height: 18px; margin: 0 8px 0 4px; box-sizing: border-box; flex: none;
         border: 1.5px solid var(--ink-faint); border-radius: 4px;
         background: var(--surface); cursor: pointer;
         display: inline-grid; place-content: center;

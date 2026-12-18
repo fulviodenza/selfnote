@@ -44,6 +44,9 @@ export function SegmentedControl<V extends string>({
             accessibilityState={{ checked: on }}
             accessibilityLabel={o.label}
             onPress={() => onChange(o.value)}
+            // The segment is drawn 38 high inside the 48 track; the slop makes
+            // the whole height of the track its target.
+            hitSlop={{ top: SEGMENT_SLOP, bottom: SEGMENT_SLOP }}
             style={({ pressed }) => [
               styles.segment,
               fit ? styles.fitSegment : styles.fillSegment,
@@ -74,6 +77,7 @@ export function SegmentedControl<V extends string>({
 }
 
 const SEGMENT_H = sizing.minTarget - 2 * spacing.xs - 2; // 48 overall with the padding and border
+const SEGMENT_SLOP = (sizing.minTarget - SEGMENT_H) / 2;
 
 const styles = StyleSheet.create({
   track: {
@@ -92,5 +96,5 @@ const styles = StyleSheet.create({
     borderRadius: spacing.xs,
   },
   fillSegment: { flex: 1 },
-  fitSegment: { paddingHorizontal: spacing.md },
+  fitSegment: { paddingHorizontal: spacing.md, minWidth: sizing.minTarget },
 });
