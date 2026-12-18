@@ -7,7 +7,10 @@
  */
 
 interface TauriWindowApi {
-  getCurrentWindow?: () => { close: () => Promise<void> };
+  getCurrentWindow?: () => {
+    close: () => Promise<void>;
+    setTitle?: (title: string) => Promise<void>;
+  };
 }
 
 interface TauriGlobal {
@@ -29,4 +32,21 @@ export function closeDesktopWindow(): boolean {
   if (!win) return false;
   void win.close();
   return true;
+}
+
+/**
+ * Set the native window title (W12: "Weekly plan - Selfnote"). Needs the
+ * core:window:allow-set-title permission in the desktop capabilities. Does
+ * nothing in a plain browser, and a refusal from the shell is ignored: a
+ * stale title is not worth an error.
+ */
+export function setDesktopTitle(title: string): void {
+  if (!isDesktop()) return;
+  const tauri = (window as { __TAURI__?: TauriGlobal }).__TAURI__;
+  try {
+    const win = tauri?.window?.getCurrentWindow?.();
+    void win?.setTitle?.(title)?.catch(() => undefined);
+  } catch {
+    /* no window API in this shell */
+  }
 }

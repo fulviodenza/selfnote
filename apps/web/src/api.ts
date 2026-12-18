@@ -10,6 +10,9 @@ export function apiUrl(path: string): string {
 
 const ACCESS_KEY = "selfnote_access";
 const REFRESH_KEY = "selfnote_refresh";
+// The signed-in account's email, for Settings > Account. Every auth response
+// carries it, so it is simply kept alongside the tokens.
+const EMAIL_KEY = "selfnote_email";
 
 export interface AuthResponse {
   access_token: string;
@@ -364,12 +367,14 @@ function persist(auth: AuthResponse) {
   accessToken = auth.access_token;
   localStorage.setItem(ACCESS_KEY, auth.access_token);
   localStorage.setItem(REFRESH_KEY, auth.refresh_token);
+  if (auth.email) localStorage.setItem(EMAIL_KEY, auth.email);
 }
 
 export function clearSession() {
   accessToken = null;
   localStorage.removeItem(ACCESS_KEY);
   localStorage.removeItem(REFRESH_KEY);
+  localStorage.removeItem(EMAIL_KEY);
 }
 
 export const isAuthed = () => !!accessToken;
@@ -485,6 +490,14 @@ export const api = {
   /** Restore a session from a stored refresh token. */
   restore: () => tryRefresh(),
   logout: clearSession,
+  /** The signed-in account's email, when the server reported one. */
+  email: (): string | null => {
+    try {
+      return localStorage.getItem(EMAIL_KEY);
+    } catch {
+      return null;
+    }
+  },
 
   listWorkspaces: () => req<Workspace[]>("/workspaces"),
   createWorkspace: (name: string) =>
