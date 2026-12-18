@@ -16,6 +16,7 @@ import { createRenderer, CALLOUT_KINDS, calloutIconSvg, type CalloutKind } from 
 import { api, type AiProposal, type AiStatus, type ChatMessage, type ExtraDoc } from "./api";
 import { ContextPicker, type SelectedNote } from "./ContextPicker";
 import { Icon } from "./Icon";
+import { Button, SidePanel } from "./ui";
 
 /** Per-note context budget, mirroring the server's MAX_CONTEXT_CHARS. */
 const MAX_CONTEXT_CHARS = 24_000;
@@ -333,30 +334,27 @@ export function AssistPanel({
   const badge = [status.provider, status.model].filter(Boolean).join(" · ");
 
   return (
-    <aside className="assist" hidden={hidden}>
-      <div className="assist-head">
-        <div className="assist-brand">
-          <span className="assist-spark"><Icon name="sparkles" size={16} /></span>
-          <span className="assist-title">Assist</span>
-        </div>
-        <div className="assist-head-right">
-          {messages.length > 0 && (
-            <button
-              className="assist-clear"
-              onClick={() => {
-                setMessages([]);
-                setContext([]);
-              }}
-              disabled={busy}
-            >
-              New chat
-            </button>
-          )}
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
-            <Icon name="x" size={16} />
-          </button>
-        </div>
-      </div>
+    <SidePanel
+      title="Assist"
+      icon="sparkles"
+      className="assist"
+      hidden={hidden}
+      onClose={onClose}
+      actions={
+        messages.length > 0 && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setMessages([]);
+              setContext([]);
+            }}
+            disabled={busy}
+          >
+            New chat
+          </Button>
+        )
+      }
+    >
       {badge ? <div className="assist-badge">{badge}</div> : null}
 
       <div className="assist-thread" ref={threadRef}>
@@ -441,6 +439,6 @@ export function AssistPanel({
           </button>
         )}
       </div>
-    </aside>
+    </SidePanel>
   );
 }

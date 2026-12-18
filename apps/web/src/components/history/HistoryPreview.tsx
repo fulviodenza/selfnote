@@ -10,7 +10,7 @@ import { ReadOnlyPreview } from "@selfnote/editor";
 import { api, type Checkpoint, type CheckpointState } from "../../api";
 import { relativeTime } from "./relativeTime";
 import { Icon } from "../../Icon";
-import { useEscape } from "../../ui";
+import { Button, Dialog } from "../../ui";
 
 export function HistoryPreview({
   docId,
@@ -35,12 +35,6 @@ export function HistoryPreview({
   const [loading, setLoading] = useState(true);
   const [confirm, setConfirm] = useState<"restore" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
-  // Escape cancels the prompt, not the History panel behind it, and does
-  // nothing mid-restore (the scrim refuses a click then too).
-  useEscape(() => {
-    if (!busy) setConfirm(null);
-  }, confirm !== null);
-
   useEffect(() => {
     let alive = true;
     setState(null);
@@ -109,62 +103,49 @@ export function HistoryPreview({
 
       {canWrite && (
         <div className="history-preview-actions">
-          <button
-            className="toggle"
-            onClick={() => setConfirm("delete")}
-            disabled={busy || loading}
-          >
+          <Button variant="danger" onClick={() => setConfirm("delete")} disabled={busy || loading}>
             Delete
-          </button>
-          <button
-            className="toggle on"
+          </Button>
+          <Button
+            variant="primary"
             onClick={() => setConfirm("restore")}
             disabled={busy || loading || !state}
           >
             Restore this version
-          </button>
+          </Button>
         </div>
       )}
 
       {confirm && (
-        <div className="history-confirm-scrim" onClick={() => !busy && setConfirm(null)}>
-          <div className="history-confirm" onClick={(e) => e.stopPropagation()}>
+        <Dialog
+          title={confirm === "restore" ? "Restore this version?" : "Delete this version?"}
+          // Escape and the scrim cancel the prompt, not the History panel
+          // behind it, and do nothing mid-restore.
+          onClose={() => !busy && setConfirm(null)}
+          width={420}
+        >
+          <div className="dialog-body">
+            <p className="dialog-text">
+              {confirm === "restore"
+                ? "This replays the selected state onto the live document for everyone. Your current state is saved as a restore point first, so nothing is lost."
+                : "This removes the restore point from history. The document content is not affected. This can’t be undone."}
+            </p>
+          </div>
+          <div className="dialog-foot">
+            <Button onClick={() => setConfirm(null)} disabled={busy}>
+              Cancel
+            </Button>
             {confirm === "restore" ? (
-              <>
-                <div className="history-confirm-title">Restore this version?</div>
-                <p className="history-confirm-body">
-                  This replays the selected state onto the live document for everyone.
-                  Your current state is saved as a restore point first, so nothing is
-                  lost.
-                </p>
-                <div className="history-confirm-actions">
-                  <button className="toggle" onClick={() => setConfirm(null)} disabled={busy}>
-                    Cancel
-                  </button>
-                  <button className="toggle on" onClick={restore} disabled={busy}>
-                    {busy ? "Restoring…" : "Restore"}
-                  </button>
-                </div>
-              </>
+              <Button variant="primary" size="lg" onClick={restore} disabled={busy}>
+                {busy ? "Restoring…" : "Restore"}
+              </Button>
             ) : (
-              <>
-                <div className="history-confirm-title">Delete this version?</div>
-                <p className="history-confirm-body">
-                  This removes the restore point from history. The document content is
-                  not affected. This can’t be undone.
-                </p>
-                <div className="history-confirm-actions">
-                  <button className="toggle" onClick={() => setConfirm(null)} disabled={busy}>
-                    Cancel
-                  </button>
-                  <button className="toggle danger" onClick={remove} disabled={busy}>
-                    {busy ? "Deleting…" : "Delete"}
-                  </button>
-                </div>
-              </>
+              <Button variant="danger" size="lg" onClick={remove} disabled={busy}>
+                {busy ? "Deleting…" : "Delete"}
+              </Button>
             )}
           </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );

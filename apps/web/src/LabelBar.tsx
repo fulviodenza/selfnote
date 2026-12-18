@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type BulkLabelStatus, type Label, type LabelSuggestion } from "./api";
 import { Icon } from "./Icon";
+import { Popover } from "./ui";
 
 /**
  * Fired on window whenever any label data changes (attach/detach, create,
@@ -68,13 +69,13 @@ export function BulkLabelButton({ workspaceId }: { workspaceId: string }) {
 
   if (status?.running) {
     return (
-      <button className="foot-btn" disabled>
+      <button className="btn btn-secondary" disabled>
         <Icon name="sparkles" size={16} /> Labeling {status.done}/{status.total}…
       </button>
     );
   }
   return (
-    <button className="foot-btn" onClick={() => void start()} title={error ?? undefined}>
+    <button className="btn btn-secondary" onClick={() => void start()} title={error ?? undefined}>
       <Icon name="sparkles" size={16} />
       {error ? error : status && status.total > 0 && status.done === status.total
         ? `Labeled ${status.labeled} notes`
@@ -118,6 +119,7 @@ export function LabelBar({
   const [suggesting, setSuggesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
   // Manage mode: the label being edited in the picker (rename/delete).
   const [editing, setEditing] = useState<Label | null>(null);
 
@@ -266,7 +268,9 @@ export function LabelBar({
 
       <div className="label-add">
         <button
+          ref={addRef}
           className="label-add-btn"
+          aria-expanded={pickerOpen}
           onClick={() => {
             setPickerOpen((v) => !v);
             setTimeout(() => inputRef.current?.focus(), 0);
@@ -275,11 +279,16 @@ export function LabelBar({
           <Icon name="plus" size={12} /> Label
         </button>
         {pickerOpen && (
-          <>
-            <div className="label-pop-scrim" onClick={() => setPickerOpen(false)} />
-            <div className="label-pop">
+          <Popover
+            anchor={addRef.current}
+            onClose={() => setPickerOpen(false)}
+            className="label-pop"
+            label="Labels"
+          >
               <input
                 ref={inputRef}
+                className="input"
+                autoFocus
                 value={query}
                 placeholder="Filter or create…"
                 onChange={(e) => setQuery(e.target.value)}
@@ -295,6 +304,7 @@ export function LabelBar({
               {editing && (
                 <div className="label-edit">
                   <input
+                    className="input"
                     value={editing.name}
                     onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                     onKeyDown={(e) => {
@@ -306,11 +316,13 @@ export function LabelBar({
                     }}
                   />
                   <div className="label-edit-actions">
-                    <button className="label-edit-delete" onClick={() => void removeLabel()}>
+                    <button className="btn btn-danger label-edit-delete" onClick={() => void removeLabel()}>
                       Delete
                     </button>
-                    <button onClick={() => setEditing(null)}>Cancel</button>
-                    <button className="label-edit-save" onClick={() => void saveEdit()}>
+                    <button className="btn btn-secondary" onClick={() => setEditing(null)}>
+                      Cancel
+                    </button>
+                    <button className="btn btn-primary" onClick={() => void saveEdit()}>
                       Save
                     </button>
                   </div>
@@ -341,11 +353,10 @@ export function LabelBar({
                   </button>
                 )}
                 {filtered.length === 0 && !q && (
-                  <div className="label-pop-empty">No labels yet — type to create one.</div>
+                  <div className="label-pop-empty">No labels yet. Type to create one.</div>
                 )}
               </div>
-            </div>
-          </>
+          </Popover>
         )}
       </div>
 

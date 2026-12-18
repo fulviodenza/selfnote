@@ -9,7 +9,7 @@
  * reports a provider; a `409` hides the entry point.
  */
 import { useEffect, useRef, useState } from "react";
-import { useEscape } from "./ui";
+import { Button, Menu, MenuItem, useEscape, type PopoverAnchor } from "./ui";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 // Math in assistant output: the model is a common source of it.
@@ -71,14 +71,18 @@ export function NoteAiActions({
   editor: ActionEditor | null;
   docId: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<PopoverAnchor | null>(null);
+  const open = anchor !== null;
+  const setOpen = (v: false) => {
+    if (!v) setAnchor(null);
+  };
   const [pending, setPending] = useState<Pending | null>(null);
-  useEscape(() => setOpen(false), open);
   // A non-empty selection at the moment the popover is shown flips the default
   // scope to "selection". Tracked so the menu can hint "Selected text".
   const [hasSelection, setHasSelection] = useState(false);
 
-  const openMenu = () => {
+  const openMenu = (e: React.MouseEvent<HTMLElement>) => {
+    const el = e.currentTarget;
     let sel = "";
     try {
       sel = editor?.getSelectedText().trim() ?? "";
@@ -86,7 +90,7 @@ export function NoteAiActions({
       /* editor not ready */
     }
     setHasSelection(sel.length > 0);
-    setOpen((v) => !v);
+    setAnchor((cur) => (cur ? null : el));
   };
 
   const run = async (kind: AiActionKind) => {
@@ -116,29 +120,27 @@ export function NoteAiActions({
 
   return (
     <div className="nai">
-      <button
-        className={open ? "toggle on" : "toggle"}
+      <Button
+        variant="ghost"
+        icon="sparkles"
+        pressed={open}
         onClick={openMenu}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label="AI actions"
+        title="AI actions"
       >
-        <Icon name="sparkles" size={15} /> AI actions
-      </button>
+        <span className="btn-label">AI actions</span>
+      </Button>
       {open && (
-        <>
-          <div className="nai-scrim" onClick={() => setOpen(false)} />
-          <div className="nai-menu" role="menu">
-            <div className="nai-menu-head">
-              {hasSelection ? "Selected text" : "Whole note"}
-            </div>
-            {ACTIONS.map((a) => (
-              <button key={a.kind} className="nai-menu-item" role="menuitem" onClick={() => run(a.kind)}>
-                <span className="nai-menu-label">{a.label}</span>
-                <span className="nai-menu-hint">{a.hint}</span>
-              </button>
-            ))}
-          </div>
-        </>
+        <Menu anchor={anchor} onClose={() => setOpen(false)} align="end" label="AI actions">
+          <div className="menu-label">{hasSelection ? "Selected text" : "Whole note"}</div>
+          {ACTIONS.map((a) => (
+            <MenuItem key={a.kind} title={a.hint} onClick={() => run(a.kind)}>
+              {a.label}
+            </MenuItem>
+          ))}
+        </Menu>
       )}
       {pending && (
         <AiActionResult

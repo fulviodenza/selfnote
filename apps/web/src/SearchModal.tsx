@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Label, type RecentDocument, type SearchResults } from "./api";
 import { Icon } from "./Icon";
-import { useEscape } from "./ui";
+import { Dialog } from "./ui";
 
 /** Fired on window when a search result asks the sidebar to filter by label. */
 export const FILTER_LABEL_EVENT = "selfnote:filter-label";
@@ -19,9 +19,14 @@ const EMPTY: SearchResults = { pages: [], labels: [], texts: [] };
 
 /** One selectable row in the flattened result list. */
 type Item =
-  | { kind: "page"; id: string; title: string }
+  | { kind: "page"; id: string; title: string; icon: string | null }
   | { kind: "label"; label: Label }
-  | { kind: "text"; id: string; title: string; snippet: string };
+  | { kind: "text"; id: string; title: string; icon: string | null; snippet: string };
+
+/** A page's own icon, or the file glyph when it has none. */
+const PageIcon = ({ icon }: { icon: string | null }) => (
+  <span className="search-item-icon">{icon || <Icon name="file-text" size={16} />}</span>
+);
 
 /**
  * Escape everything, then re-enable the `<mark>` pairs `ts_headline` added —
@@ -55,7 +60,6 @@ export function SearchModal({
   const [recents, setRecents] = useState<RecentDocument[]>([]);
 
   useEffect(() => inputRef.current?.focus(), []);
-  useEscape(onClose);
 
   // Recently viewed pages in this workspace, shown while the query is empty.
   useEffect(() => {
@@ -102,15 +106,16 @@ export function SearchModal({
   const showRecents = !query.trim();
   const items: Item[] = useMemo(() => {
     if (showRecents) {
-      return recents.map((r) => ({ kind: "page" as const, id: r.id, title: r.title }));
+      return recents.map((r) => ({ kind: "page" as const, id: r.id, title: r.title, icon: r.icon }));
     }
     return [
-      ...results.pages.map((p) => ({ kind: "page" as const, id: p.id, title: p.title })),
+      ...results.pages.map((p) => ({ kind: "page" as const, id: p.id, title: p.title, icon: p.icon })),
       ...results.labels.map((label) => ({ kind: "label" as const, label })),
       ...results.texts.map((t) => ({
         kind: "text" as const,
         id: t.id,
         title: t.title,
+        icon: t.icon,
         snippet: t.snippet,
       })),
     ];
@@ -148,6 +153,8 @@ export function SearchModal({
       <button
         key={`${item.kind}-${item.kind === "label" ? item.label.id : item.id}`}
         className={i === selected ? "search-item on" : "search-item"}
+        role="option"
+        aria-selected={i === selected}
         onMouseEnter={() => setSelected(i)}
         onClick={() => activate(item)}
       >
@@ -160,71 +167,73 @@ export function SearchModal({
   const q = query.trim();
 
   return (
-    <div className="search-overlay" onClick={onClose}>
-      <div className="search-modal" onClick={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
-        <div className="search-input-row">
-          <Icon name="search" size={16} />
-          <input
-            ref={inputRef}
-            value={query}
-            placeholder="Search pages, labels, and text…"
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          {busy ? <span className="search-busy" /> : <kbd>esc</kbd>}
-        </div>
-        <div className="search-results" ref={listRef}>
-          {!q ? (
-            recents.length > 0 ? (
+    <Dialog onClose={onClose} label="Search" width={560} top className="search-dialog">
+      <div className="search-input-row" onKeyDown={onKeyDown}>
+        <Icon name="search" size={16} />
+        <input
+          ref={inputRef}
+          value={query}
+          placeholder="Search pages, labels and text…"
+          aria-label="Search"
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {busy && <span className="search-busy" aria-label="Searching" />}
+      </div>
+      <div className="search-results" ref={listRef} role="listbox">
+        {!q ? (
+          recents.length > 0 ? (
+            <div className="search-section">
+              <div className="menu-label">Recent</div>
+              {recents.map((r) =>
+                row({ kind: "page", id: r.id, title: r.title, icon: r.icon }, (
+                  <>
+                    <PageIcon icon={r.icon} />
+                    <span className="search-item-title">{r.title || "Untitled"}</span>
+                  </>
+                )),
+              )}
+            </div>
+          ) : (
+            <div className="search-hint">Type to search this workspace.</div>
+          )
+        ) : !hasAny && !busy ? (
+          <div className="search-hint">No results for “{q}”.</div>
+        ) : (
+          <>
+            {results.pages.length > 0 && (
               <div className="search-section">
-                <div className="search-section-title">Recent</div>
-                {recents.map((r) =>
-                  row({ kind: "page", id: r.id, title: r.title }, (
+                <div className="menu-label">Pages</div>
+                {results.pages.map((p) =>
+                  row({ kind: "page", id: p.id, title: p.title, icon: p.icon }, (
                     <>
-                      <span className="search-item-icon"><Icon name="clock" size={14} /></span>
-                      <span className="search-item-title">{r.title || "Untitled"}</span>
+                      <PageIcon icon={p.icon} />
+                      <span className="search-item-title">{p.title || "Untitled"}</span>
                     </>
                   )),
                 )}
               </div>
-            ) : (
-              <div className="search-hint">Type to search this workspace.</div>
-            )
-          ) : !hasAny && !busy ? (
-            <div className="search-hint">No results for “{q}”.</div>
-          ) : (
-            <>
-              {results.pages.length > 0 && (
-                <div className="search-section">
-                  <div className="search-section-title">Pages</div>
-                  {results.pages.map((p) =>
-                    row({ kind: "page", id: p.id, title: p.title }, (
-                      <>
-                        <span className="search-item-icon"><Icon name="file-text" size={14} /></span>
-                        <span className="search-item-title">{p.title || "Untitled"}</span>
-                      </>
-                    )),
-                  )}
-                </div>
-              )}
-              {results.labels.length > 0 && (
-                <div className="search-section">
-                  <div className="search-section-title">Labels</div>
-                  {results.labels.map((label) =>
-                    row({ kind: "label", label }, (
-                      <>
-                        <span className="search-item-icon"><Icon name="tag" size={14} /></span>
-                        <span className="search-item-title">{label.name}</span>
-                        <span className="search-item-hint">filter pages</span>
-                      </>
-                    )),
-                  )}
-                </div>
-              )}
-              {results.texts.length > 0 && (
-                <div className="search-section">
-                  <div className="search-section-title">Text in page</div>
-                  {results.texts.map((t) =>
-                    row({ kind: "text", id: t.id, title: t.title, snippet: t.snippet }, (
+            )}
+            {results.labels.length > 0 && (
+              <div className="search-section">
+                <div className="menu-label">Labels</div>
+                {results.labels.map((label) =>
+                  row({ kind: "label", label }, (
+                    <>
+                      <span className="search-item-icon"><Icon name="tag" size={16} /></span>
+                      <span className="search-item-title">{label.name}</span>
+                      <span className="search-item-hint">Filter pages</span>
+                    </>
+                  )),
+                )}
+              </div>
+            )}
+            {results.texts.length > 0 && (
+              <div className="search-section">
+                <div className="menu-label">Text in pages</div>
+                {results.texts.map((t) =>
+                  row({ kind: "text", id: t.id, title: t.title, icon: t.icon, snippet: t.snippet }, (
+                    <>
+                      <PageIcon icon={t.icon} />
                       <span className="search-item-text">
                         <span className="search-item-title">{t.title || "Untitled"}</span>
                         <span
@@ -232,14 +241,26 @@ export function SearchModal({
                           dangerouslySetInnerHTML={{ __html: snippetHtml(t.snippet) }}
                         />
                       </span>
-                    )),
-                  )}
-                </div>
-              )}
-            </>
-          )}
-        </div>
+                    </>
+                  )),
+                )}
+              </div>
+            )}
+          </>
+        )}
       </div>
-    </div>
+      <div className="search-foot" aria-hidden>
+        <span>
+          <kbd>↑</kbd>
+          <kbd>↓</kbd> to move
+        </span>
+        <span>
+          <kbd>Enter</kbd> to open
+        </span>
+        <span>
+          <kbd>Esc</kbd> to close
+        </span>
+      </div>
+    </Dialog>
   );
 }
