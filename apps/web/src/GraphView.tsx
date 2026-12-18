@@ -386,6 +386,7 @@ function GraphCanvas({
         alpha: number;
         rank: number;
         active: boolean;
+        pinned: boolean;
       }> = [];
       for (const { n, p } of projections) {
         const active = n.id === activeId;
@@ -410,9 +411,12 @@ function GraphCanvas({
             y: p.py + r + 4,
             px: Math.max(11, Math.min(14, fontPx)),
             alpha: active || hovered ? 1 : depthAlpha(p.depth),
-            // Active and hovered first, then the nearest (3D) or biggest.
-            rank: active ? -2 : hovered ? -1 : mode === "3d" ? p.depth : -fontPx,
+            // Hovered and active first, then the nearest (3D) or biggest. The
+            // two pinned ranks sit below anything a size or depth can produce
+            // (a 2D rank is the negated font size, so it is negative too).
+            rank: hovered ? -Infinity : active ? -1e9 : mode === "3d" ? p.depth : -fontPx,
             active,
+            pinned: active || hovered,
           });
         }
         projected.current.push({ id: n.id, sx: p.px, sy: p.py, r, depth: p.depth });
@@ -420,8 +424,8 @@ function GraphCanvas({
 
       /*
        * Labels never overlap at rest (W8): place them in rank order and skip
-       * any that would collide with one already placed. Hovering a node shows
-       * its label regardless, since it ranks first.
+       * any that would collide with one already placed. The open page and the
+       * hovered node always show theirs: they are placed first and never skipped.
        */
       labels.sort((a, b) => a.rank - b.rank);
       const placed: Array<{ l: number; r: number; t: number; b: number }> = [];
@@ -430,8 +434,7 @@ function GraphCanvas({
         const w = ctx.measureText(lb.text).width;
         const box = { l: lb.x - w / 2 - 2, r: lb.x + w / 2 + 2, t: lb.y - 1, b: lb.y + lb.px + 2 };
         const hit = placed.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t);
-        // Only the hovered label may sit on top of another one.
-        if (hit && lb.rank !== -1) continue;
+        if (hit && !lb.pinned) continue;
         placed.push(box);
         ctx.globalAlpha = lb.alpha;
         ctx.fillStyle = lb.active ? accent : labelColor;
