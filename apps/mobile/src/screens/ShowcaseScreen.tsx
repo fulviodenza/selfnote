@@ -8,7 +8,28 @@ import { Feather } from "@expo/vector-icons";
 import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
 import { fonts, radius, spacing, type Palette, type TypeRoles } from "../theme";
 import { useTheme } from "../theme-context";
-import { Button, Chip, IconButton, Input, Row, StatusDot, ToastProvider, useToast } from "../ui";
+import {
+  Button,
+  Checkbox,
+  Chip,
+  EmptyState,
+  ErrorState,
+  Fab,
+  IconButton,
+  Input,
+  ListRow,
+  ListSection,
+  Row,
+  ScreenHeader,
+  SegmentedControl,
+  SheetItem,
+  SheetSeparator,
+  SkeletonRows,
+  StatusDot,
+  TabBar,
+  ToastProvider,
+  useToast,
+} from "../ui";
 import { CALLOUT_ICON, CALLOUT_KINDS, calloutColors } from "../editor/AssistDrawer";
 import { PriorityMark } from "./PriorityMark";
 
@@ -49,6 +70,9 @@ function ShowcaseBody({ onClose }: { onClose: () => void }) {
   const styles = useMemo(() => makeStyles(colors, type), [colors, type]);
   const toast = useToast();
   const [filter, setFilter] = useState("all");
+  const [tab, setTab] = useState<"pages" | "tasks" | "graph" | "more">("pages");
+  const [segment, setSegment] = useState<"system" | "light" | "dark">("system");
+  const [checked, setChecked] = useState(true);
 
   return (
       <View style={styles.screen}>
@@ -117,6 +141,25 @@ function ShowcaseBody({ onClose }: { onClose: () => void }) {
             ))}
           </Section>
 
+          <Section title="Segmented control" styles={styles}>
+            <SegmentedControl
+              options={[
+                { value: "system", label: "System" },
+                { value: "light", label: "Light" },
+                { value: "dark", label: "Dark" },
+              ]}
+              value={segment}
+              onChange={setSegment}
+            />
+          </Section>
+
+          <Section title="Checkbox" styles={styles}>
+            <View style={styles.inline}>
+              <Checkbox checked={checked} onToggle={() => setChecked((c) => !c)} label="Toggle" />
+              <Text style={type.body}>{checked ? "Done" : "To do"}</Text>
+            </View>
+          </Section>
+
           <Section title="Inputs" styles={styles}>
             <Input label="Server URL" placeholder="https://notes.example.com" />
             <Input label="Email" value="not an email" error="Enter a valid email" />
@@ -133,6 +176,63 @@ function ShowcaseBody({ onClose }: { onClose: () => void }) {
               <Row onPress={() => undefined}>
                 <Text style={type.docTitle}>Reading list</Text>
               </Row>
+            </View>
+          </Section>
+
+          <Section title="Screen header and tab bar" styles={styles}>
+            <View style={styles.card}>
+              <ScreenHeader
+                title="Pages"
+                actions={
+                  <>
+                    <IconButton icon="tag" label="Labels" onPress={() => undefined} />
+                    <IconButton icon="more-horizontal" label="More" onPress={() => undefined} />
+                  </>
+                }
+              />
+              <View style={styles.fabStage}>
+                <Fab label="New page" onPress={() => toast("New page")} style={styles.fabDemo} />
+              </View>
+              <TabBar
+                items={[
+                  { key: "pages", label: "Pages", icon: "file-text" },
+                  { key: "tasks", label: "Tasks", icon: "check-square" },
+                  { key: "graph", label: "Graph", icon: "share-2" },
+                  { key: "more", label: "More", icon: "menu" },
+                ]}
+                current={tab}
+                onSelect={setTab}
+              />
+            </View>
+          </Section>
+
+          <Section title="Sheet items" styles={styles}>
+            <View style={[styles.card, styles.sheetDemo]}>
+              <SheetItem icon="edit-2" label="Rename" onPress={() => undefined} />
+              <SheetItem icon="arrow-up" label="Move up" onPress={() => undefined} />
+              <SheetItem icon="check" label="Selected choice" selected onPress={() => undefined} />
+              <SheetItem icon="slash" label="Disabled" disabled onPress={() => undefined} />
+              <SheetSeparator />
+              <SheetItem icon="trash-2" label="Move to trash" tone="danger" onPress={() => undefined} />
+            </View>
+          </Section>
+
+          <Section title="List sections" styles={styles}>
+            <View style={[styles.card, styles.listDemo]}>
+              <ListSection title="Library">
+                <ListRow icon="paperclip" label="Assets" chevron onPress={() => undefined} />
+                <ListRow icon="user" label="you@example.com" />
+                <ListRow icon="trash-2" label="Delete all data" tone="danger" onPress={() => undefined} />
+              </ListSection>
+            </View>
+          </Section>
+
+          <Section title="Loading, empty and error" styles={styles}>
+            <View style={styles.card}>
+              <SkeletonRows count={3} />
+            </View>
+            <View style={styles.card}>
+              <ErrorState message="Can't reach the server." onRetry={() => toast("Retry")} />
             </View>
           </Section>
 
@@ -166,9 +266,8 @@ function ShowcaseBody({ onClose }: { onClose: () => void }) {
           </Section>
 
           <Section title="Empty state" styles={styles}>
-            <View style={[styles.card, styles.empty]}>
-              <Text style={type.docTitle}>Nothing here yet.</Text>
-              <Button label="Create your first page" onPress={() => undefined} />
+            <View style={styles.card}>
+              <EmptyState line="Nothing here yet." actionLabel="Create your first page" onAction={() => undefined} />
             </View>
           </Section>
         </ScrollView>
@@ -227,7 +326,11 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
       borderColor: colors.hairline,
       overflow: "hidden",
     },
-    empty: { alignItems: "center", gap: spacing.lg, padding: spacing.xxl },
+    // Room for the FAB, which floats over the list it belongs to.
+    fabStage: { height: 96, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.hairline },
+    fabDemo: { position: "absolute", right: spacing.lg, bottom: spacing.lg },
+    sheetDemo: { paddingHorizontal: spacing.xxl, paddingVertical: spacing.sm },
+    listDemo: { backgroundColor: colors.paper, paddingBottom: spacing.lg },
     callout: {
       flexDirection: "row",
       gap: spacing.md,

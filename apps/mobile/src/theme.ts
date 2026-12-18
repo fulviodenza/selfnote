@@ -75,15 +75,30 @@ export const radius = {
   full: 999,
 } as const;
 
-/** Sizing rules from DESIGN.md §4 — the load-bearing touch-target numbers. */
+/**
+ * Sizing rules from DESIGN.md §4, the load-bearing touch-target numbers. The
+ * mobile column of the shared control sizes (docs/DESIGN.md F4): rows and
+ * sheet items 52, bars 56, the tab bar 56 plus the bottom safe area.
+ */
 export const sizing = {
   minTarget: 48,
   buttonPrimary: 52,
   buttonSecondary: 48,
   input: 52,
-  row: 56,
+  row: 52,
+  bar: 56,
+  tabBar: 56,
   fab: 56,
   iconVisual: 44,
+} as const;
+
+/**
+ * On a tablet, list screens centre their content in one column this wide
+ * (DESIGN.md §6). Phones are narrower, so it changes nothing there. Spread
+ * `layout.column` into a content style.
+ */
+export const layout = {
+  column: { width: "100%", maxWidth: 720, alignSelf: "center" },
 } as const;
 
 /** The one scrim behind sheets and dialogs (tokens.json "scrim"). */
@@ -147,5 +162,5 @@ export function hitSlop(visualSize: number, target = sizing.minTarget) {
 
 export const motion = { fast: 100, sheet: 220 } as const;
 
-export const theme = { colors, spacing, radius, sizing, shadow, fonts, type, motion, hitSlop };
+export const theme = { colors, spacing, radius, sizing, layout, shadow, fonts, type, motion, hitSlop };
 export type Theme = typeof theme;

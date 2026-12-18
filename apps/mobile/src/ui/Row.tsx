@@ -14,7 +14,11 @@ export interface RowProps {
   style?: ViewStyle;
 }
 
-/** 56px tappable row with a whole-row press tint and an optional selected state. */
+/**
+ * 52px tappable row on the page plane (surface), with a whole-row press tint and
+ * an optional selected state. List screens put these on a surface area below a
+ * hairline; the header and controls above it stay on the paper desk.
+ */
 export function Row({
   children,
   onPress,
@@ -36,7 +40,7 @@ export function Row({
         styles.row,
         {
           borderBottomColor: colors.hairline,
-          backgroundColor: selected ? colors.accentWash : pressed ? colors.surfaceSunken : colors.paper,
+          backgroundColor: selected ? colors.accentWash : pressed ? colors.surfaceSunken : colors.surface,
           paddingLeft: spacing.gutter + indent,
         },
         style,
