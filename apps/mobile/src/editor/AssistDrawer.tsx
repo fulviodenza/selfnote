@@ -19,8 +19,8 @@ import {
   type ExtraDoc,
 } from "../api";
 import { useTheme } from "../theme-context";
-import { fonts, hitSlop, radius, scrim, shadow, sizing, spacing } from "../theme";
-import type { Palette, TypeRoles } from "../theme";
+import { fonts, hitSlop, radius, scrim, shadow, sizing, spacing, tint } from "../theme";
+import type { Palette, Tint, TintName, TypeRoles } from "../theme";
 import { IconButton } from "../ui";
 import { ContextPickerSheet } from "./ContextPickerSheet";
 import {
@@ -702,23 +702,21 @@ const makeMarkdownStyles = (colors: Palette) => ({
   td: { padding: 6, borderColor: colors.hairline },
 });
 
+/** The content tint of each callout kind, as in the editor (CALLOUT_CSS). */
+const CALLOUT_TINT: Record<CalloutKind, TintName> = {
+  note: "blue",
+  tip: "green",
+  warning: "amber",
+  important: "violet",
+  caution: "rose",
+};
+
 /**
- * Accent + wash per callout kind, from the live palette so dark mode follows.
- * One hue: note is the accent, tip and important are ink (their icon tells
- * them apart), warning and caution keep the semantic warn and danger.
+ * A callout's colours from the live palette, so dark mode follows: the
+ * tint's bg as the fill, its ink for the text and its solid for the icon.
  */
-export function calloutColors(colors: Palette, kind: CalloutKind): { accent: string; wash: string } {
-  switch (kind) {
-    case "tip":
-    case "important":
-      return { accent: colors.ink, wash: colors.surfaceSunken };
-    case "warning":
-      return { accent: colors.warn, wash: colors.surfaceSunken };
-    case "caution":
-      return { accent: colors.danger, wash: colors.dangerWash };
-    default:
-      return { accent: colors.accent, wash: colors.accentWash };
-  }
+export function calloutColors(colors: Palette, kind: CalloutKind): Tint {
+  return tint(colors, CALLOUT_TINT[kind]);
 }
 
 /**
@@ -742,7 +740,7 @@ function makeMarkdownRules(colors: Palette) {
           </View>
         );
       }
-      const { accent, wash } = calloutColors(colors, kind);
+      const c = calloutColors(colors, kind);
       // Drop the marker paragraph from the body — but only when it really is
       // the marker alone; the reply markdown is pre-normalized so it always is.
       const arr = Array.isArray(children) ? children : [children];
@@ -761,15 +759,13 @@ function makeMarkdownRules(colors: Palette) {
             gap: 8,
             alignItems: "flex-start",
             marginBottom: 8,
-            padding: 12,
+            paddingVertical: 12,
+            paddingHorizontal: 14,
             borderRadius: 12,
-            borderWidth: 1,
-            borderLeftWidth: 4,
-            borderColor: accent,
-            backgroundColor: wash,
+            backgroundColor: c.bg,
           }}
         >
-          <Feather name={CALLOUT_ICON[kind]} size={18} color={accent} style={{ marginTop: 2 }} />
+          <Feather name={CALLOUT_ICON[kind]} size={18} color={c.solid} style={{ marginTop: 2 }} />
           <View style={{ flex: 1, minWidth: 0 }}>{kids}</View>
         </View>
       );

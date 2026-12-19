@@ -161,7 +161,7 @@ export function HistoryScreen({
       <View style={styles.screen}>
         <View style={styles.topbar}>
           <IconButton icon="x" label="Close version history" onPress={onClose} />
-          <Text style={[type.docTitle, styles.title]} numberOfLines={1}>
+          <Text style={[type.barTitle, styles.title]} numberOfLines={1}>
             Version history
           </Text>
           {canWrite && !offline ? (
@@ -184,7 +184,7 @@ export function HistoryScreen({
 
         {offline ? (
           <View style={styles.center}>
-            <Text style={[type.docTitle, { color: colors.inkSoft, textAlign: "center" }]}>
+            <Text style={[type.emptyLine, { color: colors.inkSoft, textAlign: "center" }]}>
               Reconnect to view history
             </Text>
             <Text style={[type.meta, styles.centerNote]}>
@@ -201,7 +201,7 @@ export function HistoryScreen({
           </View>
         ) : items.length === 0 ? (
           <View style={styles.center}>
-            <Text style={[type.docTitle, { color: colors.inkSoft, textAlign: "center" }]}>
+            <Text style={[type.emptyLine, { color: colors.inkSoft, textAlign: "center" }]}>
               No versions yet
             </Text>
             {canWrite ? (

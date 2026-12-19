@@ -31,8 +31,8 @@ export function ListSection({
       <View
         style={[
           styles.body,
-          { borderTopColor: colors.hairline, backgroundColor: colors.surface },
-          padded && [styles.padded, { borderBottomColor: colors.hairline }],
+          { borderTopColor: colors.hairlineSoft, backgroundColor: colors.surface },
+          padded && [styles.padded, { borderBottomColor: colors.hairlineSoft }],
         ]}
       >
         {children}
@@ -77,8 +77,8 @@ export function ListRow({
       style={({ pressed }) => [
         styles.row,
         {
-          borderBottomColor: colors.hairline,
-          backgroundColor: pressed ? colors.surfaceSunken : colors.surface,
+          borderBottomColor: colors.hairlineSoft,
+          backgroundColor: pressed ? colors.hover : colors.surface,
         },
       ]}
     >

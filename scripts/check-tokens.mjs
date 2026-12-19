@@ -73,12 +73,19 @@ const tintMap = (theme) =>
 const CSS_EDITOR = {
   "--paper": "paper",
   "--surface": "surface",
+  "--raised": "raised",
   "--ink": "ink",
+  "--ink-body": "inkBody",
   "--ink-soft": "inkSoft",
   "--ink-faint": "inkFaint",
   "--hairline": "hairline",
+  "--hairline-soft": "hairlineSoft",
   "--accent": "accent",
   "--accent-wash": "accentWash",
+  "--on-accent": "onAccent",
+  "--marker": "marker",
+  "--marker-ink": "markerInk",
+  "--live": "live",
   "--warn": "warn",
   "--danger": "danger",
   "--danger-wash": "dangerWash",
@@ -105,6 +112,12 @@ const CSS_SITE = {
   "--on-accent": "onAccent",
 };
 const TS_KEYS = Object.fromEntries(Object.keys(tokens.light).map((k) => [k, k]));
+// The mobile palette carries the tints as flat keys: violetBg, violetInk, violetSolid.
+const TS_TINTS = Object.fromEntries(
+  Object.keys(tokens.tints.light).flatMap((name) =>
+    TINT_FIELDS.map((f) => [`${name}${f[0].toUpperCase()}${f.slice(1)}`, `tints.${name}.${f}`]),
+  ),
+);
 
 const COPIES = [
   {
@@ -138,16 +151,16 @@ const COPIES = [
     file: "apps/mobile/src/theme.ts",
     style: "ts",
     blocks: [
-      { start: "export const colors = {", theme: "light", map: TS_KEYS },
-      { start: "export const darkColors: Palette = {", theme: "dark", map: TS_KEYS },
+      { start: "export const colors = {", theme: "light", map: { ...TS_KEYS, ...TS_TINTS } },
+      { start: "export const darkColors: Palette = {", theme: "dark", map: { ...TS_KEYS, ...TS_TINTS } },
     ],
   },
   {
     file: "apps/mobile/src/editor/editorHtml.ts",
     style: "css",
     blocks: [
-      { start: ":root {", theme: "light", map: CSS_EDITOR },
-      { start: ':root[data-theme="dark"] {', theme: "dark", map: CSS_EDITOR },
+      { start: ":root {", theme: "light", map: { ...CSS_EDITOR, ...tintMap("light") } },
+      { start: ':root[data-theme="dark"] {', theme: "dark", map: { ...CSS_EDITOR, ...tintMap("dark") } },
     ],
   },
   {

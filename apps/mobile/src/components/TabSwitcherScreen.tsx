@@ -146,7 +146,7 @@ export function TabSwitcherScreen({
                 {excerpt ? (
                   <Text style={styles.cardExcerpt}>{excerpt}</Text>
                 ) : (
-                  <Text style={[styles.cardExcerpt, { color: colors.inkFaint }]}>Empty page</Text>
+                  <Text style={[styles.cardExcerpt, { color: colors.inkSoft }]}>Empty page</Text>
                 )}
               </View>
             </Pressable>

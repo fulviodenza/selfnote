@@ -1,16 +1,15 @@
 /**
- * LabelRow (mobile): the note's labels as ink-on-paper chips above the editor,
- * with an add/remove sheet over the workspace vocabulary and an AI "Suggest"
- * flow. Mobile parity for web's LabelBar (apps/web/src/LabelBar.tsx):
- * suggestions are only persisted when the user accepts them.
+ * Page labels (mobile): the data and the sheet behind the label chips in the
+ * page head. Mobile parity for web's LabelBar (apps/web/src/LabelBar.tsx):
+ * add and remove over the workspace vocabulary, rename and delete a label,
+ * and an AI "Suggest" flow whose suggestions are only saved when accepted.
  *
- * Labels carry a server-side color, but the UI does not show it: the design
- * system is neutrals plus one accent, and tinted chips were the one thing on
- * the page that broke that. The row is hidden until the user switches labels
- * on from the list header; `shown` false renders only the trailing
- * page-metadata affordances.
+ * The chips themselves are drawn in the editor document (editorHtml.ts), so
+ * they scroll with the title. This component loads the page's labels, reports
+ * them up with `onLabels`, and shows the sheet while `open`. Each chip is in
+ * its label's tint (labelTint in @selfnote/core, the same on web).
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Feather } from "@expo/vector-icons";
 import {
   ActivityIndicator,
@@ -24,11 +23,7 @@ import {
   View,
 } from "react-native";
 import { api, type BulkLabelStatus, type Label, type LabelSuggestion } from "../api";
-import { hitSlop, radius, spacing } from "../theme";
-
-/* The chips are about 24pt tall; pad the touch area (vertically, so
-   neighbours in the row do not overlap) up to the 48pt target. */
-const CHIP_SLOP = { top: 12, bottom: 12 };
+import { labelColors, radius, sizing, spacing, type Palette, type TypeRoles } from "../theme";
 import { Button, IconButton, Sheet, SheetItem, SheetSeparator } from "../ui";
 import { useTheme } from "../theme-context";
 
@@ -43,8 +38,8 @@ export function BulkLabelButton({
   workspaceId: string;
   onError?: (message: string) => void;
 }) {
-  const { colors } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const { colors, type } = useTheme();
+  const styles = useMemo(() => makeStyles(colors, type), [colors, type]);
   const [status, setStatus] = useState<BulkLabelStatus | null>(null);
 
   useEffect(() => {
@@ -90,7 +85,7 @@ export function BulkLabelButton({
 
   return (
     <Pressable
-      style={styles.bulkBtn}
+      style={({ pressed }) => [styles.bulkBtn, pressed && { backgroundColor: colors.hover }]}
       onPress={() =>
         // It reads and tags the whole workspace, so ask before starting.
         Alert.alert(
@@ -103,57 +98,64 @@ export function BulkLabelButton({
         )
       }
       disabled={status?.running ?? false}
+      hitSlop={{ top: 8, bottom: 8 }}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
       {status?.running ? (
-        <ActivityIndicator size="small" color={colors.accent} />
+        <ActivityIndicator size="small" color={colors.ink} />
       ) : (
-        <Feather name="zap" size={13} color={colors.accent} />
+        <Feather name="zap" size={14} color={colors.inkSoft} />
       )}
       <Text style={styles.bulkText}>{label}</Text>
     </Pressable>
   );
 }
 
-export function LabelRow({
+/** A page's labels plus the sheet to change them. Renders only the sheet. */
+export function PageLabels({
   docId,
   workspaceId,
-  shown,
   aiAvailable,
   getText,
-  trailing,
+  open,
+  onClose,
+  onLabels,
   onError,
 }: {
   docId: string;
   workspaceId: string;
-  /** Labels switched on by the user. Off, only `trailing` renders. */
-  shown: boolean;
   aiAvailable: boolean;
   /** The note's current text/Markdown (for the AI suggester). */
   getText: () => Promise<string>;
-  /**
-   * Extra page-metadata affordances at the end of the row (today, the "Make
-   * task" chip). Inside the scroll view on purpose, so it scrolls with the
-   * chips instead of pinning itself over them.
-   */
-  trailing?: ReactNode;
+  /** The sheet is showing. */
+  open: boolean;
+  onClose: () => void;
+  /** The page's labels, reported on load and after every change. */
+  onLabels: (labels: Label[]) => void;
   onError?: (message: string) => void;
 }) {
-  const { colors } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const { colors, type } = useTheme();
+  const styles = useMemo(() => makeStyles(colors, type), [colors, type]);
 
   const [labels, setLabels] = useState<Label[]>([]);
   const [all, setAll] = useState<Label[]>([]);
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<LabelSuggestion[]>([]);
   const [suggesting, setSuggesting] = useState(false);
+  // What just happened, said inside the sheet: the app's toast is drawn under
+  // this Modal and would not be seen.
+  const [note, setNote] = useState<string | null>(null);
+  const report = (message: string) => (open ? setNote(message) : onError?.(message));
   // Manage mode: the label being renamed/deleted in the sheet.
   const [editing, setEditing] = useState<Label | null>(null);
   // Delete needs a second tap; any change of the label being edited disarms it.
   const [deleteArmed, setDeleteArmed] = useState(false);
   useEffect(() => setDeleteArmed(false), [editing?.id]);
+
+  useEffect(() => {
+    onLabels(labels);
+  }, [labels, onLabels]);
 
   const reload = useCallback(async () => {
     try {
@@ -177,7 +179,7 @@ export function LabelRow({
     try {
       setLabels(await api.setDocLabels(docId, ids));
     } catch {
-      onError?.("Couldn't update labels.");
+      report("Couldn't update labels.");
       void reload();
     }
   };
@@ -198,7 +200,7 @@ export function LabelRow({
       setLabels((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
       setEditing(null);
     } catch {
-      onError?.("Couldn't update the label.");
+      report("Couldn't update the label.");
     }
   };
 
@@ -211,13 +213,14 @@ export function LabelRow({
       setLabels((prev) => prev.filter((l) => l.id !== editing.id));
       setEditing(null);
     } catch {
-      onError?.("Couldn't delete the label.");
+      report("Couldn't delete the label.");
     }
   };
 
   const closeSheet = () => {
-    setSheetOpen(false);
+    setNote(null);
     setEditing(null);
+    onClose();
   };
 
   const createFromQuery = async () => {
@@ -229,12 +232,13 @@ export function LabelRow({
       await save([...labels.map((l) => l.id), label.id]);
       setQuery("");
     } catch {
-      onError?.("Couldn't create the label.");
+      report("Couldn't create the label.");
     }
   };
 
   const suggest = async () => {
     if (suggesting) return;
+    setNote(null);
     setSuggesting(true);
     try {
       const text = await getText();
@@ -242,9 +246,9 @@ export function LabelRow({
       const attached = new Set(labels.map((l) => l.name.toLowerCase()));
       const fresh = got.filter((s) => !attached.has(s.name.toLowerCase()));
       setSuggestions(fresh);
-      if (fresh.length === 0) onError?.("No new label suggestions.");
+      if (fresh.length === 0) report("No new label suggestions.");
     } catch {
-      onError?.("Couldn't get label suggestions.");
+      report("Couldn't get label suggestions.");
     } finally {
       setSuggesting(false);
     }
@@ -259,7 +263,7 @@ export function LabelRow({
       setSuggestions((prev) => prev.filter((x) => x.name !== s.name));
       void reload();
     } catch {
-      onError?.("Couldn't add the label.");
+      report("Couldn't add the label.");
     }
   };
 
@@ -267,77 +271,10 @@ export function LabelRow({
   const filtered = all.filter((l) => !q || l.name.toLowerCase().includes(q));
   const exactExists = all.some((l) => l.name.toLowerCase() === q);
 
-  if (!shown) {
-    // The row still hosts page metadata (the Make task chip) when there is any.
-    return trailing ? (
-      <View style={styles.wrap}>
-        <View style={styles.row}>{trailing}</View>
-      </View>
-    ) : null;
-  }
-
   return (
-    <View style={styles.wrap}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-        {labels.map((l) => (
-          <View key={l.id} style={styles.chip}>
-            <Text style={styles.chipText}>{l.name}</Text>
-            <Pressable
-              onPress={() => toggle(l)}
-              hitSlop={hitSlop(12)}
-              accessibilityRole="button"
-              accessibilityLabel={`Remove label ${l.name}`}
-            >
-              <Feather name="x" size={12} color={colors.inkSoft} />
-            </Pressable>
-          </View>
-        ))}
-        <Pressable
-          style={styles.addBtn}
-          onPress={() => setSheetOpen(true)}
-          hitSlop={CHIP_SLOP}
-          accessibilityRole="button"
-          accessibilityLabel="Add label"
-        >
-          <Feather name="plus" size={12} color={colors.inkSoft} />
-          <Text style={styles.addText}>Label</Text>
-        </Pressable>
-        {aiAvailable ? (
-          <Pressable
-            style={styles.addBtn}
-            onPress={() => void suggest()}
-            disabled={suggesting}
-            hitSlop={CHIP_SLOP}
-            accessibilityRole="button"
-            accessibilityLabel="Suggest labels"
-          >
-            {suggesting ? (
-              <ActivityIndicator size="small" color={colors.accent} />
-            ) : (
-              <Feather name="zap" size={12} color={colors.accent} />
-            )}
-            <Text style={[styles.addText, { color: colors.accent }]}>Suggest</Text>
-          </Pressable>
-        ) : null}
-        {suggestions.map((s) => (
-          <Pressable
-            key={s.name}
-            style={[styles.chip, styles.suggestion]}
-            onPress={() => void accept(s)}
-            hitSlop={CHIP_SLOP}
-            accessibilityRole="button"
-            accessibilityLabel={`Add suggested label ${s.name}`}
-          >
-            <Feather name="plus" size={11} color={colors.inkSoft} />
-            <Text style={styles.chipText}>{s.name}</Text>
-          </Pressable>
-        ))}
-        {trailing}
-      </ScrollView>
-
-      {/* The Modal only lifts the sheet out of the row so it can cover the
-          screen; the sheet itself is the shared ui/Sheet. */}
-      <Modal visible={sheetOpen} transparent animationType="none" onRequestClose={closeSheet}>
+    // The Modal lifts the sheet over the whole screen, WebView included.
+    <Modal visible={open} transparent animationType="none" onRequestClose={closeSheet}>
+      {open ? (
         <Sheet title="Labels" onClose={closeSheet} scroll={false}>
           <TextInput
             style={styles.input}
@@ -375,13 +312,38 @@ export function LabelRow({
             </View>
           ) : null}
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
+            {note ? (
+              <Text style={styles.empty} accessibilityLiveRegion="polite">
+                {note}
+              </Text>
+            ) : null}
+            {!editing && aiAvailable ? (
+              <>
+                <SheetItem
+                  icon="zap"
+                  label="Suggest labels"
+                  loading={suggesting}
+                  onPress={() => void suggest()}
+                />
+                {suggestions.map((s) => (
+                  <SheetItem
+                    key={s.name}
+                    icon="plus"
+                    label={`Add “${s.name}”`}
+                    accessibilityLabel={`Add suggested label ${s.name}`}
+                    onPress={() => void accept(s)}
+                  />
+                ))}
+                <SheetSeparator />
+              </>
+            ) : null}
             {!editing &&
               filtered.map((l) => {
                 const on = labels.some((x) => x.id === l.id);
                 return (
                   <SheetItem
                     key={l.id}
-                    icon="tag"
+                    leading={<LabelSwatch color={labelColors(colors, l).solid} />}
                     label={l.name}
                     selected={on}
                     accessibilityLabel={`Label ${l.name}`}
@@ -400,53 +362,31 @@ export function LabelRow({
             ) : null}
           </ScrollView>
         </Sheet>
-      </Modal>
-    </View>
+      ) : null}
+    </Modal>
   );
 }
 
-const makeStyles = (colors: ReturnType<typeof useTheme>["colors"]) =>
+/** A label's swatch: a 10 rounded square in its tint's solid (web: .label-swatch). */
+export function LabelSwatch({ color }: { color: string }) {
+  return <View style={[swatchStyles.swatch, { backgroundColor: color }]} />;
+}
+
+const swatchStyles = StyleSheet.create({
+  swatch: { width: 10, height: 10, borderRadius: 3 },
+});
+
+const makeStyles = (colors: Palette, type: TypeRoles) =>
   StyleSheet.create({
-    wrap: { paddingVertical: 2 },
-    row: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: spacing.xs,
-      // The editor body's gutter, so the chips line up with the page text and
-      // with the task row rather than sitting 8px to their left.
-      paddingHorizontal: spacing.gutter,
-    },
-    chip: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 5,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: colors.hairline,
-    },
-    suggestion: { borderStyle: "dashed" },
-    chipText: { fontSize: 13, color: colors.ink },
-    addBtn: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderStyle: "dashed",
-      borderColor: colors.hairline,
-    },
-    addText: { fontSize: 13, color: colors.inkSoft },
     input: {
       borderWidth: 1,
       borderColor: colors.hairline,
-      borderRadius: radius.sm,
+      borderRadius: radius.md,
       paddingHorizontal: spacing.lg,
-      minHeight: 48,
+      minHeight: sizing.minTarget,
       color: colors.ink,
+      backgroundColor: colors.raised,
+      fontFamily: type.body.fontFamily,
       fontSize: 16,
     },
     // Bounded so a long label list scrolls inside the sheet instead of
@@ -455,20 +395,17 @@ const makeStyles = (colors: ReturnType<typeof useTheme>["colors"]) =>
     list: { marginTop: spacing.sm, maxHeight: 360, marginHorizontal: -spacing.md },
     listContent: { paddingHorizontal: spacing.md },
     edit: { gap: spacing.sm, marginTop: spacing.sm },
-    empty: { color: colors.inkSoft, fontSize: 13, padding: spacing.sm },
+    empty: { ...type.meta, padding: spacing.sm },
     bulkBtn: {
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
       alignSelf: "flex-start",
+      height: sizing.chip,
       paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderStyle: "dashed",
-      borderColor: colors.hairline,
-      marginHorizontal: spacing.md,
-      marginBottom: spacing.xs,
+      borderRadius: 9,
+      marginHorizontal: spacing.gutter,
+      marginBottom: spacing.sm,
     },
-    bulkText: { fontSize: 13, color: colors.accent },
+    bulkText: { ...type.label, color: colors.inkSoft },
   });

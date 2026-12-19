@@ -165,7 +165,7 @@ function ShareRow({ share, onCopy }: { share: ShareAnalytics; onCopy: () => void
       onPress={onCopy}
       style={({ pressed }) => [
         styles.row,
-        { backgroundColor: pressed ? colors.surfaceSunken : "transparent" },
+        { backgroundColor: pressed ? colors.hover : "transparent" },
       ]}
     >
       <View style={styles.rowBody}>

@@ -399,7 +399,7 @@ export function GraphView({
               );
             })}
           </Svg>
-          <Text style={[type.meta, styles.hint, { color: colors.inkFaint }]}>
+          <Text style={[type.meta, styles.hint, { color: colors.inkSoft }]}>
             {mode === "3d"
               ? "Drag to orbit · pinch to zoom · tap a node to open"
               : "Drag to pan · pinch to zoom · tap a node to open"}

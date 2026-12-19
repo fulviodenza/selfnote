@@ -32,50 +32,126 @@ export function editorHtml(theme: "light" | "dark"): string {
     <script type="importmap">
     { "imports": { "yjs": "https://esm.sh/yjs@13.6.32" } }
     </script>
+    <!--
+      The document's two faces, as on web (docs/DESIGN.md, Type): Newsreader for
+      what you wrote, Inter for the page head's chips. The WebView cannot see
+      the fonts bundled into the app, so they come from the same CDN as the
+      editor itself; offline, the stacks below fall back to the system faces.
+    -->
+    <link rel="stylesheet" href="https://esm.sh/@fontsource-variable/newsreader@5.2.10/opsz.css" />
+    <link rel="stylesheet" href="https://esm.sh/@fontsource-variable/newsreader@5.2.10/opsz-italic.css" />
+    <link rel="stylesheet" href="https://esm.sh/@fontsource/inter@5.2.8/latin-400.css" />
+    <link rel="stylesheet" href="https://esm.sh/@fontsource/inter@5.2.8/latin-500.css" />
+    <link rel="stylesheet" href="https://esm.sh/@fontsource/inter@5.2.8/latin-600.css" />
     <style>
       /*
-        Ink & Paper tokens (mirrors apps/mobile/src/theme.ts colors/darkColors).
-        data-theme on <html> selects the palette; the RN side bakes the initial
-        value into the document and can swap it live via a "config" message.
-        The --bn-colors-* vars feed BlockNote's own stylesheet so the editor
-        text/menus follow the theme too.
+        Desk and sheet tokens (a copy of packages/core/tokens.json, the same
+        values as apps/mobile/src/theme.ts; scripts/check-tokens.mjs checks
+        both). data-theme on <html> selects the palette; the RN side bakes the
+        initial value into the document and can swap it live via "config".
       */
       :root {
         --paper: #F1F0ED;
         --surface: #FFFFFF;
+        --surface-sunken: #F6F5F2;
+        --raised: #FFFFFF;
         --ink: #1A1918;
+        --ink-body: #2B2A28;
         --ink-soft: #6B6964;
         --ink-faint: #85837E;
         --hairline: #E2E0DB;
+        --hairline-soft: #ECEAE6;
         --accent: #1A1918;
         --accent-wash: #ECEBE7;
+        --on-accent: #FFFFFF;
+        --marker: #FFE896;
+        --marker-ink: #1A1918;
+        --live: #2E9E6B;
         --warn: #A26A00;
         --danger: #C4392B;
         --danger-wash: #F8E7E4;
-        --surface-sunken: #F6F5F2;
-        --quote-wash: rgba(27, 29, 34, 0.04);
-        --bn-colors-editor-text: var(--ink);
-        --bn-colors-menu-background: var(--surface);
-        --bn-colors-menu-text: var(--ink);
-        --bn-colors-hovered-background: var(--accent-wash);
-        --bn-colors-side-menu: var(--ink-faint);
+        --tint-violet-bg: #ECE5FA;
+        --tint-violet-ink: #5B3BA8;
+        --tint-violet-solid: #6E4FC9;
+        --tint-amber-bg: #FBEBC8;
+        --tint-amber-ink: #7A5200;
+        --tint-amber-solid: #A26A00;
+        --tint-blue-bg: #EAF1FB;
+        --tint-blue-ink: #1D4F91;
+        --tint-blue-solid: #2F6BBF;
+        --tint-green-bg: #DDF1E4;
+        --tint-green-ink: #1F6B43;
+        --tint-green-solid: #2F7D55;
+        --tint-rose-bg: #FBE1E6;
+        --tint-rose-ink: #9B2C47;
+        --tint-rose-solid: #B5415C;
+        --scrim: rgba(15, 15, 14, 0.45);
+        --shadow-floating: 0 12px 32px -16px rgba(26, 25, 24, 0.18), 0 1px 2px rgba(26, 25, 24, 0.06);
         color-scheme: light;
       }
       :root[data-theme="dark"] {
         --paper: #0F0F0E;
         --surface: #181817;
+        --surface-sunken: #121211;
+        --raised: #232321;
         --ink: #F0EFEC;
+        --ink-body: #D6D4CF;
         --ink-soft: #A19F99;
         --ink-faint: #7F7D78;
         --hairline: #2A2A28;
+        --hairline-soft: #292927;
         --accent: #F0EFEC;
         --accent-wash: #272725;
+        --on-accent: #151514;
+        --marker: #4D4012;
+        --marker-ink: #FFE08A;
+        --live: #3FBF8A;
         --warn: #E2B24D;
         --danger: #E06456;
         --danger-wash: #2E2020;
-        --surface-sunken: #121211;
-        --quote-wash: rgba(236, 236, 234, 0.05);
+        --tint-violet-bg: #2A2145;
+        --tint-violet-ink: #C3AEF5;
+        --tint-violet-solid: #A58BF0;
+        --tint-amber-bg: #3A2D0E;
+        --tint-amber-ink: #F0C766;
+        --tint-amber-solid: #E2B24D;
+        --tint-blue-bg: #18263C;
+        --tint-blue-ink: #A9CBF5;
+        --tint-blue-solid: #7FB0F0;
+        --tint-green-bg: #17301F;
+        --tint-green-ink: #8FD3A8;
+        --tint-green-solid: #6FC494;
+        --tint-rose-bg: #3D1A23;
+        --tint-rose-ink: #F2A3B5;
+        --tint-rose-solid: #EE8FA5;
+        --shadow-floating: 0 12px 32px -16px rgba(0, 0, 0, 0.6), 0 1px 2px rgba(0, 0, 0, 0.4);
         color-scheme: dark;
+      }
+      :root {
+        --font-serif: "Newsreader Variable", "Newsreader", Georgia, "Iowan Old Style", "Noto Serif", serif;
+        --font-sans: "Inter", -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+        --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        /* The text column's left and right edge, shared by the page head and
+           the editor so the title, the chips and the body line up. */
+        --gutter: 20px;
+        /* BlockNote's own variables, so its menus speak the app's sans and
+           colours (mirrors .bn-container in apps/web/src/styles.css). */
+        --bn-font-family: var(--font-sans);
+        --bn-colors-editor-text: var(--ink-body);
+        --bn-colors-editor-background: var(--surface);
+        --bn-colors-menu-text: var(--ink);
+        --bn-colors-menu-background: var(--surface);
+        --bn-colors-hovered-text: var(--ink);
+        --bn-colors-hovered-background: var(--accent-wash);
+        --bn-colors-selected-text: var(--ink);
+        --bn-colors-selected-background: var(--accent-wash);
+        --bn-colors-disabled-text: var(--ink-faint);
+        --bn-colors-disabled-background: var(--surface-sunken);
+        --bn-colors-side-menu: var(--ink-faint);
+        --bn-colors-border: var(--hairline);
+        --bn-colors-shadow: transparent;
+        --bn-colors-highlights-yellow-background: var(--marker);
+        --bn-colors-highlights-yellow-text: var(--marker-ink);
       }
       /*
         One scrolling box, and it is #root. The editor used to mount into a
@@ -85,74 +161,211 @@ export function editorHtml(theme: "light" | "dark"): string {
         scrolling. Placing the caret then resolved against a box that believed
         it was at offset 0 and threw the view back to the top of the note.
         Mirrors .editor-scroll in apps/web/src/styles.css, which is why web
-        never had this.
+        never had this. The page head scrolls inside it with the document.
       */
       html, body { margin: 0; height: 100%; overflow: hidden; }
       #root {
         height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch;
-        /* Room to scroll the last line clear of the soft keyboard (web: 96px).
-           No top padding: the RN topbar already provides it. */
+        /* Room to scroll the last line clear of the soft keyboard (web: 96px). */
         padding-bottom: 96px; box-sizing: border-box;
       }
       body {
-        font-family: -apple-system, system-ui, sans-serif;
+        font-family: var(--font-sans);
         background: var(--surface); color: var(--ink);
+        -webkit-font-smoothing: antialiased;
       }
-      .bn-editor { background: var(--surface); color: var(--ink); }
-      /* The page is the hero: what you write is set in the serif, as on web
-         (DESIGN.md 3.2). Menus stay in the body sans. The WebView cannot see
-         the fonts bundled into the app, so this is the system serif. */
+      ::selection { background: var(--marker); color: var(--marker-ink); }
+
+      /* ------------------------------------------------ the page head --- */
+      /* The page's icon, title and meta row, at the top of the document so
+         they scroll with it (docs/DESIGN.md, Editor). RN sends their content
+         in a "page" message; taps on the meta row go back as "pageAction". */
+      #pagehead { padding: 10px var(--gutter) 0; }
+      #pagehead[hidden] { display: none; }
+      .page-icon-tile {
+        display: flex; align-items: center; justify-content: center;
+        width: 44px; height: 44px; margin-bottom: 16px; border-radius: 12px;
+        background: var(--surface-sunken); font-size: 24px; line-height: 1;
+      }
+      .page-icon-tile[hidden] { display: none; }
+      .page-title-h { margin: 0; font: inherit; }
+      #pagetitle {
+        display: block; width: 100%; margin: 0; padding: 0;
+        border: none; outline: none; resize: none; overflow: hidden;
+        background: transparent; color: var(--ink);
+        font: 600 35px/1.12 var(--font-serif);
+        letter-spacing: -0.02em;
+        -webkit-appearance: none; appearance: none; border-radius: 0;
+      }
+      #pagetitle::placeholder { color: var(--ink-soft); opacity: 1; }
+      .page-meta {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+        margin: 12px 0 22px; color: var(--ink-soft);
+        font: 400 13px/1.4 var(--font-sans);
+      }
+      .page-meta:empty { margin: 0 0 22px; }
+      /* A label or task chip: 24 high, radius 7, Inter 13 / 500 in its tint.
+         A button: the chips are how the label and task sheets open. */
+      .tint-chip {
+        display: inline-flex; align-items: center; gap: 6px; height: 24px;
+        padding: 0 9px; border: none; border-radius: 7px;
+        background: var(--t-bg, var(--accent-wash)); color: var(--t-ink, var(--ink-body));
+        font: 500 13px/1 var(--font-sans); white-space: nowrap; cursor: pointer;
+        /* A 44 target without a 44 chip: the hit area grows, the chip does not. */
+        position: relative;
+      }
+      .tint-chip::after, .meta-btn::after { content: ""; position: absolute; inset: -10px -4px; }
+      .tint-violet { --t-bg: var(--tint-violet-bg); --t-ink: var(--tint-violet-ink); --t-solid: var(--tint-violet-solid); }
+      .tint-amber { --t-bg: var(--tint-amber-bg); --t-ink: var(--tint-amber-ink); --t-solid: var(--tint-amber-solid); }
+      .tint-blue { --t-bg: var(--tint-blue-bg); --t-ink: var(--tint-blue-ink); --t-solid: var(--tint-blue-solid); }
+      .tint-green { --t-bg: var(--tint-green-bg); --t-ink: var(--tint-green-ink); --t-solid: var(--tint-green-solid); }
+      .tint-rose { --t-bg: var(--tint-rose-bg); --t-ink: var(--tint-rose-ink); --t-solid: var(--tint-rose-solid); }
+      .tint-chip svg { flex: none; }
+      /* The quiet actions in the meta row (add a label, make it a task). */
+      .meta-btn {
+        position: relative; display: inline-flex; align-items: center; gap: 5px;
+        height: 24px; padding: 0 6px; border: none; border-radius: 7px;
+        background: transparent; color: var(--ink-soft);
+        font: 500 13px/1 var(--font-sans); cursor: pointer;
+      }
+      .tint-chip:active, .meta-btn:active { filter: brightness(0.94); }
+      .meta-btn:active { background: var(--accent-wash); }
+      .tint-chip:focus-visible, .meta-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+      /* --------------------------------------------------- the document --- */
+      /* Mirrors "the document (W7)" in apps/web/src/styles.css at the phone
+         scale (docs/DESIGN.md, Type): body 18.5 / 1.6 in ink body, H1 30,
+         H2 25, H3 20, all serif 600 in ink. */
+      .bn-editor { background: var(--surface); color: var(--ink-body); }
+      #root .bn-editor { padding-inline: var(--gutter); }
       #root .bn-default-styles {
-        font-family: Georgia, "Iowan Old Style", "Noto Serif", serif;
-        font-size: 17px;
+        font-family: var(--font-serif);
+        font-size: 18.5px;
+        color: var(--ink-body);
       }
       /* BlockNote sets line-height on each block, between the root and the
          text, so the body leading has to be set there to take effect. */
-      #root .bn-block-outer { line-height: 1.65; }
-      /* The document scale shared with the web editor (docs/DESIGN.md F2):
-         body 17/1.65, headings serif 600 in ink at 32/1.2, 24/1.3, 19/1.4.
-         BlockNote sizes headings through --level, so both are set. It also
+      #root .bn-block-outer { line-height: 1.6; }
+      /* BlockNote sizes headings through --level, so both are set. It also
          leaves data-level off a level 1 heading (the default value of a prop
          is not written to the DOM), so level 1 is matched by its absence. */
       #root .bn-block-content[data-content-type="heading"] .bn-inline-content {
         color: var(--ink); font-weight: 600;
       }
       #root .bn-block-content[data-content-type="heading"]:not([data-level]),
-      #root .bn-block-content[data-content-type="heading"][data-level="1"] { --level: 32px; }
+      #root .bn-block-content[data-content-type="heading"][data-level="1"] { --level: 30px; }
       #root .bn-block-content[data-content-type="heading"]:not([data-level]) .bn-inline-content,
       #root .bn-block-content[data-content-type="heading"][data-level="1"] .bn-inline-content {
-        font-size: 32px; line-height: 1.2;
+        font-size: 30px; line-height: 1.2; letter-spacing: -0.015em;
       }
-      #root .bn-block-content[data-content-type="heading"][data-level="2"] { --level: 24px; }
+      #root .bn-block-content[data-content-type="heading"][data-level="2"] { --level: 25px; }
       #root .bn-block-content[data-content-type="heading"][data-level="2"] .bn-inline-content {
-        font-size: 24px; line-height: 1.3;
+        font-size: 25px; line-height: 1.25; letter-spacing: -0.012em;
       }
-      #root .bn-block-content[data-content-type="heading"][data-level="3"] { --level: 19px; }
+      #root .bn-block-content[data-content-type="heading"][data-level="3"] { --level: 20px; }
       #root .bn-block-content[data-content-type="heading"][data-level="3"] .bn-inline-content {
-        font-size: 19px; line-height: 1.4;
+        font-size: 20px; line-height: 1.35;
       }
-      #root .bn-editor a { color: var(--accent); }
-      /* The custom checkbox (the app's Checkbox, in CSS): a soft outline, and
-         the accent fill with a check once ticked. The check is drawn in the
-         surface colour, which reads on the accent in both themes. */
+      /* Room above a heading, net of the 3px BlockNote pads every block with. */
+      #root .bn-block-outer:has(> .bn-block > [data-content-type="heading"]:not([data-level="3"])) {
+        margin-top: 24px; margin-bottom: 2px;
+      }
+      #root .bn-block-outer:has(> .bn-block > [data-content-type="heading"][data-level="3"]) {
+        margin-top: 20px; margin-bottom: 2px;
+      }
+      #root .bn-block-group > .bn-block-outer:first-child { margin-top: 0; }
+      /* Links and page links: ink 500 with a faint 1px underline at 4px. No blue. */
+      #root .bn-editor a, #root .bn-editor a:visited {
+        color: var(--ink); font-weight: 500;
+        text-decoration: underline; text-decoration-color: var(--ink-faint);
+        text-decoration-thickness: 1px; text-underline-offset: 4px;
+      }
+      /* Inline code: accent wash, radius 5, mono 15.5 in ink. */
+      #root .bn-editor code {
+        padding: 2px 5px; border-radius: 5px;
+        background: var(--accent-wash); color: var(--ink);
+        font-family: var(--font-mono); font-size: 15.5px;
+      }
+      /* Highlight: the marker, with its own ink, radius 4. */
+      #root .bn-editor mark,
+      #root .bn-editor [data-style-type="backgroundColor"][data-value="yellow"] {
+        padding: 1px 3px; border-radius: 4px;
+        background: var(--marker); color: var(--marker-ink);
+      }
+      /* To-dos: an 18 box (the app's Checkbox, in CSS) in a 44 row. Unchecked
+         is a 1.5px ink faint outline; checked is an ink fill with an
+         on-accent tick; done text is ink soft with a faint line through. */
+      #root .bn-block-content[data-content-type="checkListItem"] { min-height: 40px; align-items: center; }
+      #root .bn-block-content[data-content-type="checkListItem"] > div:first-child {
+        display: flex; align-items: center; height: auto; margin-inline-end: 12px;
+      }
       #root .bn-block-content[data-content-type="checkListItem"] input[type="checkbox"] {
-        -webkit-appearance: none; appearance: none;
-        width: 18px; height: 18px; margin: 0 8px 0 4px; box-sizing: border-box; flex: none;
-        border: 1.5px solid var(--ink-faint); border-radius: 4px;
-        background: var(--surface); cursor: pointer;
-        display: inline-grid; place-content: center;
+        -webkit-appearance: none; appearance: none; position: relative;
+        width: 20px; height: 20px; margin: 0; box-sizing: border-box; flex: none;
+        border: 1.5px solid var(--ink-faint); border-radius: 5px;
+        background: transparent; cursor: pointer;
       }
       #root .bn-block-content[data-content-type="checkListItem"] input[type="checkbox"]:checked {
         background: var(--accent); border-color: var(--accent);
       }
       #root .bn-block-content[data-content-type="checkListItem"] input[type="checkbox"]:checked::after {
-        content: ""; width: 5px; height: 9px; margin-top: -2px;
-        border: solid var(--surface); border-width: 0 2px 2px 0;
+        content: ""; position: absolute; left: 5.5px; top: 2px; width: 5px; height: 10px;
+        border: solid var(--on-accent); border-width: 0 2px 2px 0;
         transform: rotate(45deg);
       }
       #root .bn-block-content[data-content-type="checkListItem"] input[type="checkbox"]:focus-visible {
         outline: 2px solid var(--accent); outline-offset: 2px;
       }
+      #root .bn-block-content[data-content-type="checkListItem"][data-checked="true"] .bn-inline-content {
+        color: var(--ink-soft); text-decoration: line-through; text-decoration-color: var(--ink-faint);
+      }
+      /* Quote: a 2px ink rule, italic 20 / 1.45 in ink. */
+      #root .bn-editor [data-content-type="quote"] blockquote,
+      #root .bn-editor blockquote {
+        margin: 0; padding: 2px 0 2px 18px;
+        border: none; border-left: 2px solid var(--ink); border-radius: 0;
+        background: none; color: var(--ink);
+        font-size: 20px; line-height: 1.45; font-style: italic;
+      }
+      /* Code block: a sunken well with a soft line, radius 12, its language
+         over the code in Inter (BlockNote's own picker, restyled). */
+      #root .bn-block-content[data-content-type="codeBlock"] {
+        position: relative; margin: 4px 0; padding: 32px 16px 14px; box-sizing: border-box; max-width: 100%;
+        border: 1px solid var(--hairline-soft); border-radius: 12px;
+        background: var(--surface-sunken); color: var(--ink-body);
+      }
+      #root .bn-block-content[data-content-type="codeBlock"]::before {
+        content: "Code"; position: absolute; top: 10px; left: 16px;
+        color: var(--ink-soft); font: 400 12px/1 var(--font-sans); pointer-events: none;
+      }
+      #root .bn-block-content[data-content-type="codeBlock"][data-language]::before { content: attr(data-language); }
+      #root .bn-block-content[data-content-type="codeBlock"]:has(select)::before { content: none; }
+      #root .bn-block-content[data-content-type="codeBlock"] > div > select {
+        top: 6px; left: 12px; height: 24px; padding: 0 4px; border-radius: 6px;
+        color: var(--ink-soft); font: 400 12px/1 var(--font-sans); opacity: 1;
+      }
+      #root .bn-block-content[data-content-type="codeBlock"] > pre {
+        margin: 0; padding: 0; border: none; background: transparent; color: inherit;
+        font-family: var(--font-mono); font-size: 14px; line-height: 1.65; white-space: pre-wrap;
+      }
+      #root .bn-block-content[data-content-type="codeBlock"] pre code {
+        padding: 0; background: none; font: inherit; color: inherit;
+      }
+      /* Table: no outer box; header cells Inter 13 / 500 ink soft, soft row lines. */
+      #root .bn-editor [data-content-type="table"] table { border-collapse: collapse; border: none; }
+      #root .bn-editor [data-content-type="table"] .tableWrapper { padding-left: 0; padding-right: 0; margin-left: 0; overflow-x: auto; }
+      #root .bn-editor [data-content-type="table"] th,
+      #root .bn-editor [data-content-type="table"] td {
+        border: none; border-bottom: 1px solid var(--hairline-soft); padding: 8px 12px 8px 0;
+      }
+      #root .bn-editor [data-content-type="table"] th {
+        color: var(--ink-soft); font: 500 13px/1.4 var(--font-sans); text-align: left;
+      }
+      /* Divider: one soft line. Image: radius 10. */
+      #root .bn-editor [data-content-type="divider"] hr,
+      #root .bn-editor hr { border: none; border-top: 1px solid var(--hairline-soft); }
+      #root .bn-editor [data-content-type="image"] img { border-radius: 10px; }
+
       /* Math (mirrors MATH_CSS in packages/editor/src/math.tsx). */
       .math-block { margin: 10px 0; padding: 8px 12px; border-radius: 12px; overflow-x: auto; text-align: center; }
       .math-inline { display: inline; }
@@ -161,23 +374,25 @@ export function editorHtml(theme: "light" | "dark"): string {
       .math-source {
         width: 100%; min-height: 64px; box-sizing: border-box;
         border: 1px solid var(--hairline); border-radius: 8px; padding: 8px 10px;
-        background: var(--surface); color: var(--ink);
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 16px;
+        background: var(--surface-sunken); color: var(--ink);
+        font-family: var(--font-mono); font-size: 16px;
       }
       .math-inline .math-source { width: auto; min-height: 0; padding: 1px 6px; display: inline-block; }
-      .katex-error { color: #c4392b; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .katex-error { color: var(--danger); font-family: var(--font-mono); }
       #fallback {
         position: fixed; inset: 0; display: flex; flex-direction: column;
         align-items: center; justify-content: center; gap: 14px; padding: 24px;
         text-align: center; color: var(--ink-soft); background: var(--surface);
+        font: 400 16px/1.4 var(--font-sans);
       }
       #fallback button {
-        min-height: 48px; padding: 12px 20px; font-size: 16px; font-weight: 600;
-        border: 1px solid var(--hairline); border-radius: 12px; background: var(--surface); color: var(--accent);
+        min-height: 48px; padding: 12px 20px; font: 500 16px/1 var(--font-sans);
+        border: none; border-radius: 12px; background: var(--accent); color: var(--on-accent);
       }
       /*
         Slash menu + link-note picker (mobile parity for docs/features/
-        editor-slash-commands.md). Ink & Paper tokens, large tap targets.
+        editor-slash-commands.md): the shared menu look (surface, radius 12,
+        hairline ring, the floating shadow), 48 rows in Inter.
       */
       #slash {
         /* fixed, not absolute: this menu is positioned from referencePos, a
@@ -188,46 +403,48 @@ export function editorHtml(theme: "light" | "dark"): string {
         position: fixed; z-index: 20; min-width: 220px; max-width: 320px;
         max-height: 280px; overflow-y: auto; background: var(--surface); color: var(--ink);
         border: 1px solid var(--hairline); border-radius: 12px; padding: 6px;
-        box-shadow: 0 2px 12px rgba(20,22,28,0.14);
+        box-shadow: var(--shadow-floating);
+        font-family: var(--font-sans);
         -webkit-overflow-scrolling: touch;
       }
       #slash .item {
         display: flex; align-items: center; gap: 10px; width: 100%;
         min-height: 48px; padding: 8px 12px; border-radius: 8px; cursor: pointer;
-        font-size: 16px; box-sizing: border-box;
+        font-size: 16px; font-weight: 500; box-sizing: border-box;
       }
       #slash .item.active, #slash .item:active { background: var(--accent-wash); }
       #slash .item .title { flex: 1; }
-      #slash .item .sub { color: var(--ink-faint); font-size: 13px; }
-      #slash .group { padding: 8px 12px 4px; font-size: 13px; color: var(--ink-faint); }
-      #slash .empty { padding: 12px; color: var(--ink-faint); font-size: 15px; }
+      #slash .item .sub { color: var(--ink-soft); font-size: 13px; font-weight: 400; }
+      #slash .group { padding: 8px 12px 4px; font-size: 13px; font-weight: 500; color: var(--ink-soft); }
+      #slash .empty { padding: 12px; color: var(--ink-soft); font-size: 15px; }
       /* Link-note picker as a bottom sheet, mirroring the RN Sheet. */
-      #linkpick-scrim { position: fixed; inset: 0; z-index: 30; background: rgba(20,22,28,0.45); }
+      #linkpick-scrim { position: fixed; inset: 0; z-index: 30; background: var(--scrim); }
       #linkpick {
         position: fixed; left: 0; right: 0; bottom: 0; z-index: 31;
         background: var(--surface); color: var(--ink); border-top-left-radius: 20px;
         border-top-right-radius: 20px; padding: 20px; padding-bottom: 32px;
         max-height: 70%; display: flex; flex-direction: column; gap: 12px;
-        box-shadow: 0 2px 12px rgba(20,22,28,0.14);
+        box-shadow: var(--shadow-floating); font-family: var(--font-sans);
       }
       #linkpick .grabber { align-self: center; width: 40px; height: 4px; border-radius: 999px; background: var(--hairline); margin-bottom: 4px; }
-      #linkpick .head { font-family: Georgia, serif; font-size: 20px; font-weight: 600; }
+      #linkpick .head { font-family: var(--font-serif); font-size: 24px; font-weight: 600; }
       #linkpick input {
         min-height: 48px; border: 1px solid var(--hairline); border-radius: 12px;
-        padding: 8px 12px; font-size: 16px; color: var(--ink); background: var(--surface);
+        padding: 8px 12px; font: 400 16px/1.3 var(--font-sans); color: var(--ink); background: var(--raised);
         box-sizing: border-box; width: 100%;
       }
+      #linkpick input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
       #linkpick .list { overflow-y: auto; -webkit-overflow-scrolling: touch; }
-      #linkpick .lbl { font-size: 14px; font-weight: 500; color: var(--ink-soft); margin: 4px 0; }
+      #linkpick .lbl { font-size: 13px; font-weight: 500; color: var(--ink-soft); margin: 4px 0; }
       #linkpick .row {
-        display: flex; align-items: center; gap: 8px; min-height: 48px;
-        padding: 8px; border-radius: 8px; cursor: pointer; font-size: 16px;
+        display: flex; align-items: center; gap: 10px; min-height: 48px;
+        padding: 8px; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: 500;
       }
       #linkpick .row:active { background: var(--accent-wash); }
-      #linkpick .row .ricon { width: 22px; text-align: center; color: var(--ink-soft); }
+      #linkpick .row .ricon { width: 22px; text-align: center; color: var(--ink-faint); }
       #linkpick .row .ricon svg { vertical-align: middle; }
       #linkpick .row .rtitle { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      #linkpick .state { padding: 12px 4px; color: var(--ink-faint); font-size: 15px; }
+      #linkpick .state { padding: 12px 4px; color: var(--ink-soft); font-size: 15px; }
       /*
         Read-only version-history preview (docs/features/version-history.md §5).
         A full-cover overlay hosting a throwaway BlockNote editor bound to the
@@ -238,78 +455,80 @@ export function editorHtml(theme: "light" | "dark"): string {
         -webkit-overflow-scrolling: touch;
       }
       #preview-root { min-height: 100%; }
+      #preview .bn-editor { padding-inline: var(--gutter); }
       /* Suppress editing affordances so the preview reads as read-only. */
       #preview .bn-side-menu, #preview [data-content-type] .bn-drag-handle { display: none !important; }
 
       /*
         Callout block (Notion/GitHub-alert). Mirrors packages/editor CALLOUT_CSS
         against this document's own token block (the WebView has no CSS vars from
-        the RN theme). Config parity with web is what matters for CRDT sync;
-        styling is per-platform.
+        the RN theme): a tint fill, the text in the tint's ink, an 18 icon in its
+        solid, radius 12, no border. Note is blue, tip green, warning amber,
+        important violet, caution rose. Config parity with web is what matters
+        for CRDT sync; styling is per-platform.
       */
       .callout {
-        display: flex; gap: 10px; align-items: flex-start;
-        margin: 6px 0; padding: 12px 14px;
-        border: 1px solid var(--callout-accent, var(--accent));
-        border-left-width: 4px; border-radius: 12px;
-        background: var(--callout-wash, var(--accent-wash)); color: var(--ink);
+        display: flex; gap: 12px; align-items: flex-start;
+        margin: 6px 0; padding: 13px 16px; border: none; border-radius: 12px;
+        background: var(--t-bg); color: var(--t-ink);
+        font-size: 17px; line-height: 1.5;
       }
       .callout .callout-icon-wrap {
         flex: none; display: flex; align-items: center; justify-content: center;
-        height: 24px; color: var(--callout-accent, var(--accent)); user-select: none;
+        height: 25.5px; color: var(--t-solid); user-select: none;
       }
-      .callout .callout-icon { display: block; }
+      .callout .callout-icon { display: block; width: 18px; height: 18px; }
       .callout .callout-body { flex: 1; min-width: 0; }
       .callout .callout-body > * { margin: 0; }
-      .callout-note { --callout-accent: var(--accent); --callout-wash: var(--accent-wash); }
-      /* One hue: tip and important are ink, told apart by their icon; warning
-         and caution keep the semantic warn and danger. */
-      .callout-tip, .callout-important { --callout-accent: var(--ink); --callout-wash: var(--surface-sunken); }
-      .callout-warning { --callout-accent: var(--warn); --callout-wash: var(--surface-sunken); }
-      .callout-caution { --callout-accent: var(--danger); --callout-wash: var(--danger-wash); }
+      .callout-note { --t-bg: var(--tint-blue-bg); --t-ink: var(--tint-blue-ink); --t-solid: var(--tint-blue-solid); }
+      .callout-tip { --t-bg: var(--tint-green-bg); --t-ink: var(--tint-green-ink); --t-solid: var(--tint-green-solid); }
+      .callout-warning { --t-bg: var(--tint-amber-bg); --t-ink: var(--tint-amber-ink); --t-solid: var(--tint-amber-solid); }
+      .callout-important { --t-bg: var(--tint-violet-bg); --t-ink: var(--tint-violet-ink); --t-solid: var(--tint-violet-solid); }
+      .callout-caution { --t-bg: var(--tint-rose-bg); --t-ink: var(--tint-rose-ink); --t-solid: var(--tint-rose-solid); }
 
-      /* Selection action bar (mobile stand-in for the web formatting toolbar). */
+      /*
+        Selection action bar (mobile stand-in for the web formatting toolbar):
+        a raised strip with 44 targets in Inter. A choice the selection already
+        has (it is already a quote) is pressed: the accent wash fill.
+      */
       #selbar {
         position: fixed;
         left: 50%;
         bottom: 14px;
         transform: translateX(-50%);
         display: none;
-        gap: 4px;
-        padding: 6px;
+        gap: 2px;
+        padding: 4px;
         border: 1px solid var(--hairline);
         border-radius: 14px;
-        background: var(--surface);
-        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.16);
+        background: var(--raised);
+        box-shadow: var(--shadow-floating);
         z-index: 40;
       }
       #selbar.show { display: flex; }
       #selbar button {
+        min-width: 44px;
+        height: 44px;
         border: none;
         background: none;
         color: var(--ink);
-        font-size: 13px;
-        font-weight: 600;
-        padding: 8px 10px;
+        font: 500 14px/1 var(--font-sans);
+        padding: 0 12px;
         border-radius: 10px;
+        white-space: nowrap;
       }
-      #selbar button:active { background: var(--accent-wash); }
-
-      /* Quote blocks as a soft card — no "citation" left bar (mirrors web). */
-      .bn-editor [data-content-type="quote"],
-      .bn-editor blockquote {
-        border-left: none;
-        padding: 10px 14px;
-        border: 1px solid var(--hairline);
-        border-radius: 10px;
-        background: var(--quote-wash);
-        color: var(--ink-soft);
-        font-style: italic;
-      }
+      #selbar button:active, #selbar button[aria-pressed="true"] { background: var(--accent-wash); }
     </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <header id="pagehead" hidden>
+        <div id="pageicon" class="page-icon-tile" aria-hidden="true" hidden></div>
+        <h1 class="page-title-h"><textarea id="pagetitle" rows="1" placeholder="Untitled" aria-label="Page title" spellcheck="true" enterkeyhint="next"></textarea></h1>
+        <div id="pagemeta" class="page-meta"></div>
+      </header>
+      <div id="editor-host"></div>
+    </div>
     <div id="preview" style="display:none"><div id="preview-root"></div></div>
     <div id="slash" style="display:none"></div>
     <div id="fallback"><span id="fbmsg">Loading editor…</span><button id="retry" style="display:none" onclick="location.reload()">Retry</button></div>
@@ -845,6 +1064,7 @@ export function editorHtml(theme: "light" | "dark"): string {
         };
         window.addEventListener("keydown", (e) => {
           if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+          if (e.target && e.target.id === "pagetitle") return;
           const key = String(e.key || "").toLowerCase();
           const isUndo = key === "z" && !e.shiftKey;
           const isRedo = (key === "z" && e.shiftKey) || (key === "y" && !e.shiftKey);
@@ -879,10 +1099,12 @@ export function editorHtml(theme: "light" | "dark"): string {
         bar.id = "selbar";
         const mkBtn = (label, fn) => {
           const b = document.createElement("button");
+          b.type = "button";
           b.textContent = label;
           // mousedown so the tap doesn't collapse the selection first.
           b.addEventListener("mousedown", (e) => { e.preventDefault(); fn(); });
           bar.appendChild(b);
+          return b;
         };
 
         const selectedBlocks = () => {
@@ -898,8 +1120,15 @@ export function editorHtml(theme: "light" | "dark"): string {
           }
         };
 
-        mkBtn("Callout", () => turnInto("callout", { kind: "note" }));
-        mkBtn("Quote", () => turnInto("quote"));
+        const calloutBtn = mkBtn("Callout", () => turnInto("callout", { kind: "note" }));
+        const quoteBtn = mkBtn("Quote", () => turnInto("quote"));
+        // The format the selection already has shows pressed (the accent wash).
+        const markPressed = () => {
+          const blocks = selectedBlocks();
+          const all = (type) => blocks.length > 0 && blocks.every((b) => b && b.type === type);
+          calloutBtn.setAttribute("aria-pressed", all("callout") ? "true" : "false");
+          quoteBtn.setAttribute("aria-pressed", all("quote") ? "true" : "false");
+        };
         mkBtn("Copy MD", () => {
           (async () => {
             try {
@@ -931,6 +1160,7 @@ export function editorHtml(theme: "light" | "dark"): string {
               show = editable && sel && sel.to > sel.from;
             } catch {}
             aiBtn.style.display = aiAvailable ? "" : "none";
+            if (show) { try { markPressed(); } catch {} }
             bar.className = show ? "show" : "";
           }, 150);
         });
@@ -1407,6 +1637,149 @@ export function editorHtml(theme: "light" | "dark"): string {
         send({ type: "linksChanged", links: extractLinks(), firstHeading: firstHeadingText() });
       }
 
+      /* ------------------------------------------------ The page head --- */
+      // The page's icon tile, title and meta row sit at the top of #root, so
+      // they scroll with the document (docs/DESIGN.md, Editor). RN owns what
+      // they show and sends it as a "page" message whenever it changes. The
+      // title is edited here and goes back as "titleChange" (after a pause,
+      // and at once on blur or Enter); RN saves it with the same call as a
+      // rename. A chip or button in the meta row goes back as "pageAction",
+      // and RN opens its own sheet for it. Mirrors PageTitle in apps/web.
+      const pageHead = document.getElementById("pagehead");
+      const pageIcon = document.getElementById("pageicon");
+      const pageTitle = document.getElementById("pagetitle");
+      const pageMeta = document.getElementById("pagemeta");
+      // Typed since the field was focused: focusing and leaving it must not
+      // rename, and a title from the app must not replace what is being typed.
+      let titleDirty = false;
+      let titleEditing = false;
+      let canRename = false;
+      const NEWLINES = /\\s*[\\r\\n]+\\s*/g;
+
+      // The title wraps, so the field grows with it.
+      function fitTitle() {
+        pageTitle.style.height = "0px";
+        pageTitle.style.height = pageTitle.scrollHeight + "px";
+      }
+      // Every change goes to the app as it is typed, composition included
+      // (Android keyboards compose every word). The app debounces the rename
+      // and sends the last value when the editor closes; a timer in here
+      // could not, because this document is destroyed with the screen.
+      function commitTitle() {
+        if (!titleDirty || !canRename) return;
+        send({ type: "titleChange", title: pageTitle.value.trim() });
+      }
+      function scheduleTitle() {
+        titleDirty = true;
+        commitTitle();
+      }
+      // Enter in the title moves the caret to the start of the body.
+      function enterBody() {
+        commitTitle();
+        try {
+          pageTitle.blur();
+          if (!bnEditor) return;
+          const first = (bnEditor.document || [])[0];
+          if (first) bnEditor.setTextCursorPosition(first, "start");
+          bnEditor.focus();
+        } catch (e) {
+          send({ type: "console", level: "error", text: "enterBody failed: " + e });
+        }
+      }
+      pageTitle.addEventListener("focus", () => { titleEditing = true; });
+      pageTitle.addEventListener("blur", () => { titleEditing = false; commitTitle(); titleDirty = false; });
+      pageTitle.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); enterBody(); }
+      });
+      // Android keyboards often send Enter as keyCode 229 with no key, so the
+      // line break is caught again as an input type, and as a last resort in
+      // the value itself (which is also how a pasted newline is flattened).
+      pageTitle.addEventListener("beforeinput", (e) => {
+        if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") {
+          e.preventDefault();
+          enterBody();
+        }
+      });
+      pageTitle.addEventListener("input", (e) => {
+        const v = pageTitle.value;
+        const flat = v.replace(NEWLINES, " ");
+        const typedEnter = flat !== v && e.inputType !== "insertFromPaste";
+        if (flat !== v) pageTitle.value = typedEnter ? flat.trimEnd() : flat;
+        fitTitle();
+        scheduleTitle();
+        if (typedEnter) enterBody();
+      });
+      pageTitle.addEventListener("compositionend", scheduleTitle);
+      window.addEventListener("resize", fitTitle);
+      try { document.fonts.ready.then(fitTitle); } catch {}
+
+      // Feather glyphs for the meta row's quiet buttons. Trusted static markup.
+      const META_ICONS = {
+        plus: '<path d="M12 5v14M5 12h14"/>',
+        square: '<rect x="3" y="3" width="18" height="18" rx="2"/>',
+      };
+      function metaIcon(name) {
+        return '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" ' +
+          'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          META_ICONS[name] + '</svg>';
+      }
+      function metaButton(className, text, action, label, icon) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = className;
+        if (icon) b.innerHTML = metaIcon(icon);
+        b.appendChild(document.createTextNode(text));
+        b.setAttribute("aria-label", label || text);
+        // mousedown: a tap must not take the caret out of the body first.
+        b.addEventListener("mousedown", (e) => e.preventDefault());
+        b.addEventListener("click", () => send({ type: "pageAction", action: action }));
+        return b;
+      }
+      const TINTS = ["violet", "amber", "blue", "green", "rose"];
+
+      /*
+       * page: {
+       *   title, icon, canRename,
+       *   labels: [{ name, tint }], addLabel: boolean,
+       *   task: [{ text, tint?, label }] (chips for a task page), makeTask: "idle" | "busy" | null
+       * }
+       */
+      function renderPage(page) {
+        if (!page) return;
+        pageHead.hidden = false;
+        canRename = !!page.canRename;
+        pageTitle.readOnly = !canRename;
+        // A rename from elsewhere shows up here, but never over what is being typed.
+        if (!titleEditing && !titleDirty) {
+          const t = page.title && page.title !== "Untitled" ? String(page.title) : "";
+          if (pageTitle.value !== t) pageTitle.value = t;
+        }
+        fitTitle();
+        try { document.fonts.ready.then(fitTitle); } catch {}
+        if (page.icon) {
+          pageIcon.textContent = String(page.icon);
+          pageIcon.hidden = false;
+        } else {
+          pageIcon.textContent = "";
+          pageIcon.hidden = true;
+        }
+        pageMeta.textContent = "";
+        (Array.isArray(page.labels) ? page.labels : []).forEach((l) => {
+          const tint = TINTS.indexOf(l.tint) >= 0 ? " tint-" + l.tint : "";
+          pageMeta.appendChild(metaButton("tint-chip" + tint, String(l.name || ""), "labels", "Label " + (l.name || "") + ", edit labels"));
+        });
+        if (page.addLabel) pageMeta.appendChild(metaButton("meta-btn", "Label", "labels", "Add label", "plus"));
+        (Array.isArray(page.task) ? page.task : []).forEach((c) => {
+          const tint = TINTS.indexOf(c.tint) >= 0 ? " tint-" + c.tint : "";
+          pageMeta.appendChild(metaButton("tint-chip" + tint, String(c.text || ""), "task", c.label));
+        });
+        if (page.makeTask) {
+          const b = metaButton("meta-btn", page.makeTask === "busy" ? "Making task…" : "Make task", "makeTask", "Make task", "square");
+          b.disabled = page.makeTask === "busy";
+          pageMeta.appendChild(b);
+        }
+      }
+
       function handleFromRN(raw) {
         let msg;
         try { msg = JSON.parse(raw); } catch { return; }
@@ -1429,6 +1802,8 @@ export function editorHtml(theme: "light" | "dark"): string {
           aiAvailable = !!msg.aiAvailable;
           aiFeatures = Array.isArray(msg.aiFeatures) ? msg.aiFeatures : [];
           applyTheme(msg.theme);
+        } else if (msg.type === "page") {
+          renderPage(msg.page);
         } else if (msg.type === "linkNoteResults" || msg.type === "aiSummarizeResult" || msg.type === "aiSummarizeError") {
           // A reply to a WebView-initiated bridge call (link search / summarize).
           const fn = bridgePending.get(msg.requestId);
@@ -1633,7 +2008,7 @@ export function editorHtml(theme: "light" | "dark"): string {
             }),
           );
           bnEditor = editor;
-          editor.mount(document.getElementById("root"));
+          editor.mount(document.getElementById("editor-host"));
           setupSlashMenu(editor);
           setupCalloutInputRule(editor);
           setupMathInputRule(editor);

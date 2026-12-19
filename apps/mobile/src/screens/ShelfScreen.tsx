@@ -109,7 +109,7 @@ export function ShelfScreen({
       <View style={styles.topbar}>
         <IconButton icon="chevron-left" label="Back" onPress={onBack} />
         <View style={styles.flex}>
-          <Text style={type.docTitle} numberOfLines={1}>
+          <Text style={type.barTitle} numberOfLines={1}>
             {title}
           </Text>
           <Text style={type.meta}>{count}</Text>
@@ -161,7 +161,7 @@ export function ShelfScreen({
               <View style={styles.rowInner}>
                 <Feather name="file-text" size={20} color={colors.inkSoft} />
                 <View style={styles.flex}>
-                  <Text style={type.docTitle} numberOfLines={1}>
+                  <Text style={type.rowTitle} numberOfLines={1}>
                     {item.title || "Untitled"}
                   </Text>
                   <Text style={type.meta}>{new Date(item.updated_at).toLocaleDateString()}</Text>

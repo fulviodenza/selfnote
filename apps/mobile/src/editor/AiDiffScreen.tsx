@@ -136,7 +136,7 @@ export function AiDiffScreen({
           >
             <Feather name="x" size={18} color={colors.inkSoft} />
           </Pressable>
-          <Text style={[type.docTitle, styles.title]} numberOfLines={1}>
+          <Text style={[type.barTitle, styles.title]} numberOfLines={1}>
             Review AI edit
           </Text>
           <View style={styles.closeBtn} />

@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Feather } from "@expo/vector-icons";
 import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
-import { fonts, radius, spacing, type Palette, type TypeRoles } from "../theme";
+import { fonts, radius, sizing, spacing, tint, type Palette, type TintName, type TypeRoles } from "../theme";
 import { useTheme } from "../theme-context";
 import {
   Button,
@@ -21,6 +21,7 @@ import {
   ListSection,
   Row,
   ScreenHeader,
+  SearchField,
   SegmentedControl,
   SheetItem,
   SheetSeparator,
@@ -37,16 +38,22 @@ const SWATCHES: Array<keyof Palette> = [
   "paper",
   "surface",
   "surfaceSunken",
+  "raised",
+  "hover",
   "ink",
+  "inkBody",
   "inkSoft",
   "inkFaint",
   "hairline",
-  "accent",
+  "hairlineSoft",
   "accentWash",
+  "marker",
   "live",
   "warn",
   "danger",
 ];
+
+const TINTS: TintName[] = ["violet", "amber", "blue", "green", "rose"];
 
 export function ShowcaseScreen({ onClose }: { onClose: () => void }) {
   const { mode, setMode } = useTheme();
@@ -73,12 +80,13 @@ function ShowcaseBody({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<"pages" | "tasks" | "graph" | "more">("pages");
   const [segment, setSegment] = useState<"system" | "light" | "dark">("system");
   const [checked, setChecked] = useState(true);
+  const [query, setQuery] = useState("");
 
   return (
       <View style={styles.screen}>
         <View style={styles.topbar}>
           <IconButton icon="x" label="Close showcase" onPress={onClose} />
-          <Text style={[type.docTitle, styles.grow]}>Components</Text>
+          <Text style={[type.barTitle, styles.grow]}>Components</Text>
           <IconButton
             icon={isDark ? "sun" : "moon"}
             label={isDark ? "Show light theme" : "Show dark theme"}
@@ -88,8 +96,8 @@ function ShowcaseBody({ onClose }: { onClose: () => void }) {
 
         <ScrollView contentContainerStyle={styles.content}>
           <Text style={[type.meta, styles.lead]}>
-            Ink and Paper: warm paper, slate ink, one cobalt accent. Live, warn and danger mean sync
-            state and destructive actions, never decoration.
+            Desk and sheet: a quiet desk, content on one sheet, everything the app says or does in
+            ink. Hue belongs to content (labels, callouts, highlights) and to status.
           </Text>
 
           <Section title="Colour" styles={styles}>
@@ -101,11 +109,27 @@ function ShowcaseBody({ onClose }: { onClose: () => void }) {
                 </View>
               ))}
             </View>
+            <View style={styles.swatches}>
+              {TINTS.map((n) => {
+                const t = tint(colors, n);
+                return (
+                  <View key={n} style={styles.swatch}>
+                    <View style={[styles.swatchColor, { backgroundColor: t.bg, alignItems: "center", justifyContent: "center" }]}>
+                      <Text style={[type.label, { color: t.ink }]}>{n}</Text>
+                    </View>
+                    <View style={[styles.tintSolid, { backgroundColor: t.solid }]} />
+                  </View>
+                );
+              })}
+            </View>
           </Section>
 
           <Section title="Type" styles={styles}>
-            <Text style={type.title}>Screen title</Text>
-            <Text style={type.docTitle}>Page title</Text>
+            <Text style={type.screenTitle}>Screen title</Text>
+            <Text style={type.pageTitle}>Page title</Text>
+            <Text style={type.title}>Sheet title</Text>
+            <Text style={type.rowTitle}>A page name in a row</Text>
+            <Text style={type.emptyLine}>Nothing here yet.</Text>
             <Text style={type.body}>Body text for controls and inputs.</Text>
             <Text style={type.label}>Label</Text>
             <Text style={type.meta}>Meta, timestamps and counts</Text>
@@ -129,6 +153,43 @@ function ShowcaseBody({ onClose }: { onClose: () => void }) {
               {["all", "todo", "in progress", "done"].map((f) => (
                 <Chip key={f} label={f === "all" ? "All" : f[0].toUpperCase() + f.slice(1)} selected={filter === f} onPress={() => setFilter(f)} />
               ))}
+            </View>
+            <View style={styles.wrap}>
+              <Chip label="All" selected={filter === "label-all"} onPress={() => setFilter("label-all")} />
+              {(["Project", "Q4", "Reading"] as const).map((l, i) => (
+                <Chip
+                  key={l}
+                  label={l}
+                  tint={(["violet", "amber", "green"] as const)[i]}
+                  selected={filter === l}
+                  onPress={() => setFilter(l)}
+                />
+              ))}
+            </View>
+          </Section>
+
+          <Section title="Search field" styles={styles}>
+            <SearchField value={query} onChangeText={setQuery} placeholder="Search pages" />
+          </Section>
+
+          <Section title="Page head (drawn in the editor document)" styles={styles}>
+            <View style={[styles.card, styles.pageHead]}>
+              <View style={styles.iconTile}>
+                <Text style={styles.iconEmoji}>📝</Text>
+              </View>
+              <Text style={type.pageTitle}>Website relaunch</Text>
+              <View style={styles.inline}>
+                {(["violet", "amber"] as const).map((n, i) => {
+                  const t = tint(colors, n);
+                  return (
+                    <View key={n} style={[styles.smallChip, { backgroundColor: t.bg }]}>
+                      <Text style={[type.meta, { color: t.ink, fontFamily: fonts.sansMedium }]}>
+                        {i === 0 ? "Project" : "Q4"}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
             </View>
           </Section>
 
@@ -168,13 +229,13 @@ function ShowcaseBody({ onClose }: { onClose: () => void }) {
           <Section title="Rows" styles={styles}>
             <View style={styles.card}>
               <Row onPress={() => undefined}>
-                <Text style={type.docTitle}>Projects</Text>
+                <Text style={type.rowTitle}>Projects</Text>
               </Row>
               <Row onPress={() => undefined} selected indent={1}>
-                <Text style={type.docTitle}>Writing</Text>
+                <Text style={type.rowTitle}>Writing</Text>
               </Row>
               <Row onPress={() => undefined}>
-                <Text style={type.docTitle}>Reading list</Text>
+                <Text style={type.rowTitle}>Reading list</Text>
               </Row>
             </View>
           </Section>
@@ -185,7 +246,7 @@ function ShowcaseBody({ onClose }: { onClose: () => void }) {
                 title="Pages"
                 actions={
                   <>
-                    <IconButton icon="tag" label="Labels" onPress={() => undefined} />
+                    <StatusDot state="connected" connectedWord="Synced" />
                     <IconButton icon="more-horizontal" label="More" onPress={() => undefined} />
                   </>
                 }
@@ -240,9 +301,9 @@ function ShowcaseBody({ onClose }: { onClose: () => void }) {
             {CALLOUT_KINDS.map((k) => {
               const c = calloutColors(colors, k);
               return (
-                <View key={k} style={[styles.callout, { borderColor: c.accent, backgroundColor: c.wash }]}>
-                  <Feather name={CALLOUT_ICON[k]} size={18} color={c.accent} />
-                  <Text style={[type.body, styles.grow]}>
+                <View key={k} style={[styles.callout, { backgroundColor: c.bg }]}>
+                  <Feather name={CALLOUT_ICON[k]} size={18} color={c.solid} />
+                  <Text style={[type.body, styles.grow, { color: c.ink }]}>
                     <Text style={{ fontFamily: fonts.sansSemiBold }}>{k[0].toUpperCase() + k.slice(1)}.</Text> Callout body text.
                   </Text>
                 </View>
@@ -299,10 +360,8 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
       flexDirection: "row",
       alignItems: "center",
       gap: spacing.sm,
-      minHeight: 56,
+      minHeight: sizing.bar,
       paddingHorizontal: spacing.md,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.hairline,
     },
     grow: { flex: 1 },
     content: { padding: spacing.gutter, paddingBottom: spacing.huge, gap: spacing.xxl },
@@ -327,16 +386,32 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
       overflow: "hidden",
     },
     // Room for the FAB, which floats over the list it belongs to.
-    fabStage: { height: 96, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.hairline },
+    fabStage: { height: 96, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.hairlineSoft },
     fabDemo: { position: "absolute", right: spacing.lg, bottom: spacing.lg },
     sheetDemo: { paddingHorizontal: spacing.xxl, paddingVertical: spacing.sm },
     listDemo: { backgroundColor: colors.paper, paddingBottom: spacing.lg },
     callout: {
       flexDirection: "row",
       gap: spacing.md,
-      padding: spacing.md,
-      borderWidth: 1,
-      borderLeftWidth: 4,
+      paddingVertical: 13,
+      paddingHorizontal: spacing.lg,
       borderRadius: radius.md,
+    },
+    tintSolid: { height: 8, width: 8, borderRadius: 2 },
+    pageHead: { padding: spacing.gutter, gap: spacing.md },
+    iconTile: {
+      width: 44,
+      height: 44,
+      borderRadius: radius.md,
+      backgroundColor: colors.surfaceSunken,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    iconEmoji: { fontSize: 24 },
+    smallChip: {
+      height: sizing.chipSmall,
+      paddingHorizontal: 9,
+      borderRadius: 7,
+      justifyContent: "center",
     },
   });

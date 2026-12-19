@@ -198,7 +198,7 @@ function TaskRow({
       onPress={() => onOpen(task.doc_id)}
       style={({ pressed }) => [
         styles.row,
-        { backgroundColor: pressed ? colors.surfaceSunken : colors.surface },
+        { backgroundColor: pressed ? colors.hover : colors.surface },
       ]}
     >
       <Checkbox
@@ -214,7 +214,7 @@ function TaskRow({
             style={[
               type.body,
               styles.flex,
-              done && { color: colors.inkFaint, textDecorationLine: "line-through" },
+              done && { color: colors.inkSoft, textDecorationLine: "line-through" },
             ]}
             numberOfLines={1}
           >

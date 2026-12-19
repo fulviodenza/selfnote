@@ -22,7 +22,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { api, type FileAsset } from "../api";
-import { layout, sizing, spacing } from "../theme";
+import { layout, lightbox, sizing, spacing } from "../theme";
 import type { Palette, TypeRoles } from "../theme";
 import { useTheme } from "../theme-context";
 import {
@@ -137,7 +137,7 @@ export function AssetsScreen({
       <View style={styles.topbar}>
         <IconButton icon="chevron-left" label="Back" onPress={onBack} />
         <View style={styles.flex}>
-          <Text style={type.docTitle} numberOfLines={1}>
+          <Text style={type.barTitle} numberOfLines={1}>
             Assets
           </Text>
           <Text style={type.meta}>
@@ -201,7 +201,7 @@ export function AssetsScreen({
                   color={colors.inkSoft}
                 />
                 <View style={styles.flex}>
-                  <Text style={type.docTitle} numberOfLines={1}>
+                  <Text style={type.rowTitle} numberOfLines={1}>
                     {nameOf(item)}
                   </Text>
                   <Text style={type.meta}>
@@ -256,7 +256,7 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
     error: { ...type.body, color: colors.danger, padding: spacing.gutter },
     previewScrim: {
       flex: 1,
-      backgroundColor: "rgba(0,0,0,0.85)",
+      backgroundColor: lightbox,
       alignItems: "center",
       justifyContent: "center",
       padding: spacing.lg,

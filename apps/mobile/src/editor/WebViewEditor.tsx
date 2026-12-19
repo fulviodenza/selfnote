@@ -64,6 +64,29 @@ export interface EditorHandle {
   applyUpdate(update: string): void;
 }
 
+/**
+ * What the page head at the top of the document shows: the icon tile, the
+ * title and the meta row (docs/DESIGN.md, Editor). It lives in the WebView so
+ * it scrolls with the document; the host owns the data.
+ */
+export interface PageHead {
+  title: string;
+  icon: string | null;
+  /** The title is editable (the room is read-write). */
+  canRename: boolean;
+  /** The page's labels, each in its tint (labelTint in @selfnote/core). */
+  labels: { name: string; tint: string }[];
+  /** Show the quiet "Label" button that opens the label sheet. */
+  addLabel: boolean;
+  /** Chips for a task page (status, priority, due); a tap opens the task sheet. */
+  task: { text: string; tint?: string; label: string }[];
+  /** The "Make task" button: shown idle or busy, or null for none. */
+  makeTask: "idle" | "busy" | null;
+}
+
+/** A tap in the page head's meta row. */
+export type PageAction = "labels" | "task" | "makeTask";
+
 export interface WebViewEditorProps {
   connection: DocConnection;
   user: EditorUser;
@@ -98,6 +121,12 @@ export interface WebViewEditorProps {
   onCopyMarkdown?: (markdown: string) => void;
   /** Selection toolbar: "Ask AI" hands the selected plain text here. */
   onAskAi?: (selection: string) => void;
+  /** The page head drawn at the top of the document. */
+  page?: PageHead;
+  /** The title was edited in the document (trimmed; empty means "Untitled"). */
+  onTitleChange?: (title: string) => void;
+  /** A chip or button in the page head's meta row was tapped. */
+  onPageAction?: (action: PageAction) => void;
 }
 
 export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
@@ -117,6 +146,9 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
       onError,
       onCopyMarkdown,
       onAskAi,
+      page,
+      onTitleChange,
+      onPageAction,
     },
     handleRef,
   ) {
@@ -133,6 +165,9 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
       onError,
       onCopyMarkdown,
       onAskAi,
+      page,
+      onTitleChange,
+      onPageAction,
     });
     cfg.current = {
       docId,
@@ -143,6 +178,9 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
       onError,
       onCopyMarkdown,
       onAskAi,
+      page,
+      onTitleChange,
+      onPageAction,
     };
 
     // Pending text/selection requests, resolved when the WebView replies.
@@ -242,6 +280,13 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editable, theme, aiAvailable, JSON.stringify(aiFeatures)]);
 
+    // The page head follows its data; the WebView keeps what is being typed.
+    const pageKey = JSON.stringify(page ?? null);
+    useEffect(() => {
+      if (page) post({ type: "page", page });
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pageKey]);
+
     const onMessage = (e: WebViewMessageEvent) => {
       let msg: {
         type?: string;
@@ -258,6 +303,8 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
         id?: string;
         links?: OutgoingLinkInput[];
         firstHeading?: string;
+        title?: string;
+        action?: string;
       };
       try {
         msg = JSON.parse(e.nativeEvent.data);
@@ -274,6 +321,15 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
           aiAvailable,
           aiFeatures,
         });
+        // A reload of the document (Retry) starts the head empty, so send it again.
+        if (cfg.current.page) post({ type: "page", page: cfg.current.page });
+      } else if (msg.type === "titleChange" && typeof msg.title === "string") {
+        cfg.current.onTitleChange?.(msg.title);
+      } else if (
+        msg.type === "pageAction" &&
+        (msg.action === "labels" || msg.action === "task" || msg.action === "makeTask")
+      ) {
+        cfg.current.onPageAction?.(msg.action);
       } else if (msg.type === "update" && typeof msg.update === "string") {
         Y.applyUpdate(connection.doc, fromBase64(msg.update), "webview");
       } else if (msg.type === "text" && typeof msg.reqId === "number") {

@@ -8,7 +8,10 @@ export interface InputProps extends Omit<TextInputProps, "style"> {
   error?: string | null;
 }
 
-/** 52px field with a label, focus ring, and directive error text (DESIGN.md §5). */
+/**
+ * 52px field with a label, focus ring, and directive error text: `raised`
+ * with a hairline ring, radius 12, Inter 16; focus is a 1.5 ink ring.
+ */
 export function Input({ label, error, onFocus, onBlur, ...rest }: InputProps) {
   const { colors, type } = useTheme();
   const [focused, setFocused] = useState(false);
@@ -31,7 +34,14 @@ export function Input({ label, error, onFocus, onBlur, ...rest }: InputProps) {
         }}
         style={[
           styles.input,
-          { borderColor, borderWidth, color: colors.ink, backgroundColor: colors.surface, fontSize: type.body.fontSize },
+          {
+            borderColor,
+            borderWidth,
+            color: colors.ink,
+            backgroundColor: colors.raised,
+            fontFamily: type.body.fontFamily,
+            fontSize: type.body.fontSize,
+          },
         ]}
       />
       {error ? <Text style={[type.meta, { color: colors.danger }]}>{error}</Text> : null}
@@ -40,5 +50,5 @@ export function Input({ label, error, onFocus, onBlur, ...rest }: InputProps) {
 }
 
 const styles = StyleSheet.create({
-  input: { height: sizing.input, borderRadius: radius.sm, paddingHorizontal: spacing.lg },
+  input: { height: sizing.input, borderRadius: radius.md, paddingHorizontal: spacing.lg },
 });

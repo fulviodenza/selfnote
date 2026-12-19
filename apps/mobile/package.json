@@ -11,7 +11,7 @@
     "check:editor-html": "node scripts/check-editor-html.mjs"
   },
   "dependencies": {
-    "@expo-google-fonts/inter-tight": "^0.4.2",
+    "@expo-google-fonts/inter": "^0.4.2",
     "@expo-google-fonts/newsreader": "^0.4.1",
     "@expo/vector-icons": "^14.0.4",
     "@react-native-async-storage/async-storage": "1.23.1",
