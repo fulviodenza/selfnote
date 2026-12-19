@@ -33,14 +33,14 @@ async function bundle(entry) {
   return result.outputFiles[0].text.replace(/<\/script>/gi, "<\\/script>");
 }
 
-/* Ink and Paper, read from packages/core/tokens.json at build time so the
+/* Design tokens, read from packages/core/tokens.json at build time so the
    reader pages cannot drift from the apps. */
 const TOKENS = JSON.parse(
   readFileSync(new URL("../core/tokens.json", import.meta.url), "utf8"),
 );
 const L = TOKENS.light;
 const D = TOKENS.dark;
-/** The accent at the given alpha, for highlight and selection fills. */
+/** A token colour at the given alpha: the marker for highlights, the ink for selection. */
 const accentAlpha = (hex, a) => {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
@@ -49,13 +49,13 @@ const accentAlpha = (hex, a) => {
 const SHARED_CSS = `
   :root { --paper: ${L.paper}; --surface: ${L.surface}; --ink: ${L.ink}; --ink-soft: ${L.inkSoft};
     --accent: ${L.accent}; --accent-wash: ${L.accentWash}; --on-accent: ${L.onAccent}; --hairline: ${L.hairline};
-    --highlight: ${accentAlpha(L.accent, 0.22)}; --selection: ${accentAlpha(L.accent, 0.28)};
+    --highlight: ${accentAlpha(L.marker, 0.5)}; --selection: ${accentAlpha(L.accent, 0.28)};
     --shadow-floating: ${TOKENS.shadowFloating};
     --note-paper: var(--surface); --note-rule: var(--hairline);
     --margin-x: 7vw; --margin-y: 4.5vh; }
   html[data-theme="dark"] { --paper: ${D.paper}; --surface: ${D.surface}; --ink: ${D.ink};
     --ink-soft: ${D.inkSoft}; --accent: ${D.accent}; --accent-wash: ${D.accentWash}; --on-accent: ${D.onAccent};
-    --hairline: ${D.hairline}; --highlight: ${accentAlpha(D.accent, 0.28)};
+    --hairline: ${D.hairline}; --highlight: ${accentAlpha(D.marker, 0.6)};
     --selection: ${accentAlpha(D.accent, 0.32)};
     /* Inserts keep the light sheet: web canvas ink is stored as a fixed dark
        colour and would vanish on a dark one. */

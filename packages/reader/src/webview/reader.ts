@@ -374,8 +374,8 @@ function applyTypography(r: Rendition): void {
  * packages/core/tokens.json, the same values build.mjs puts in its CSS. */
 function applyTheme(r: Rendition): void {
   const dark = document.documentElement.dataset.theme === "dark";
-  r.themes.override("color", dark ? "#ECECEA" : "#1B1D22");
-  r.themes.override("background", dark ? "#17181C" : "#F3F3F0");
+  r.themes.override("color", dark ? "#F0EFEC" : "#1A1918");
+  r.themes.override("background", dark ? "#0F0F0E" : "#F1F0ED");
 }
 
 /* ------------------------------------------------------------- selection */

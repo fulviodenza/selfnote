@@ -41,18 +41,18 @@ export function editorHtml(theme: "light" | "dark"): string {
         text/menus follow the theme too.
       */
       :root {
-        --paper: #F3F3F0;
+        --paper: #F1F0ED;
         --surface: #FFFFFF;
-        --ink: #1B1D22;
-        --ink-soft: #606670;
-        --ink-faint: #9A9EA6;
-        --hairline: #E2E1DC;
-        --accent: #2B44C7;
-        --accent-wash: #EAEDFB;
-        --warn: #C1841E;
+        --ink: #1A1918;
+        --ink-soft: #6B6964;
+        --ink-faint: #85837E;
+        --hairline: #E2E0DB;
+        --accent: #1A1918;
+        --accent-wash: #ECEBE7;
+        --warn: #A26A00;
         --danger: #C4392B;
         --danger-wash: #F8E7E4;
-        --surface-sunken: #ECECE8;
+        --surface-sunken: #F6F5F2;
         --quote-wash: rgba(27, 29, 34, 0.04);
         --bn-colors-editor-text: var(--ink);
         --bn-colors-menu-background: var(--surface);
@@ -62,18 +62,18 @@ export function editorHtml(theme: "light" | "dark"): string {
         color-scheme: light;
       }
       :root[data-theme="dark"] {
-        --paper: #17181C;
-        --surface: #202228;
-        --ink: #ECECEA;
-        --ink-soft: #A2A7B0;
-        --ink-faint: #6B7078;
-        --hairline: #2E3037;
-        --accent: #7C8CF8;
-        --accent-wash: #23263A;
-        --warn: #D79A3A;
+        --paper: #0F0F0E;
+        --surface: #181817;
+        --ink: #F0EFEC;
+        --ink-soft: #A19F99;
+        --ink-faint: #7F7D78;
+        --hairline: #2A2A28;
+        --accent: #F0EFEC;
+        --accent-wash: #272725;
+        --warn: #E2B24D;
         --danger: #E06456;
         --danger-wash: #2E2020;
-        --surface-sunken: #2A2C33;
+        --surface-sunken: #121211;
         --quote-wash: rgba(236, 236, 234, 0.05);
         color-scheme: dark;
       }
@@ -1627,7 +1627,7 @@ export function editorHtml(theme: "light" | "dark"): string {
               schema: bnSchema,
               collaboration: {
                 fragment: doc.getXmlFragment("document-store"),
-                user: user || { name: "Guest", color: "#3B55D9" },
+                user: user || { name: "Guest", color: "#6E4FC9" },
                 provider: { awareness },
               },
             }),

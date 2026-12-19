@@ -17,9 +17,6 @@ importers:
 
   apps/web:
     dependencies:
-      '@fontsource/inter-tight':
-        specifier: ^5.3.0
-        version: 5.3.0
       '@fontsource/newsreader':
         specifier: ^5.3.0
         version: 5.3.0
@@ -602,9 +599,6 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
-
-  '@fontsource/inter-tight@5.3.0':
-    resolution: {integrity: sha512-uRwIrjKSUcCKIFeO2qm3yECA9phwge6Y1qQZvUmwqFgiIVWUELwwuq7pFlmlpPtO33ZtFQVOXQGNuvna1JPs6A==}
 
   '@fontsource/newsreader@5.3.0':
     resolution: {integrity: sha512-AFR6ZKY89GNL+9qBI2P2+66NhD5bhOj/v6fsLnFYLM4E0JnMB1yKb+Ro8cA64i1hwAWoBfTq5CHJGWH1toLDkw==}
@@ -2401,8 +2395,6 @@ snapshots:
       tabbable: 6.5.0
 
   '@floating-ui/utils@0.2.12': {}
-
-  '@fontsource/inter-tight@5.3.0': {}
 
   '@fontsource/newsreader@5.3.0': {}
 

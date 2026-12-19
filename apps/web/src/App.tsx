@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   activeUsedLabels,
   applyUpdateBase64,
+  labelTint,
   createDocConnection,
   type ConnectionStatus,
   type DocConnection,
@@ -45,6 +46,7 @@ import { TaskControls } from "./TaskControls";
 import { PresenceChips } from "./Presence";
 import { Icon, type IconName } from "./Icon";
 import type { Task } from "./api";
+import { groupFor } from "./tasks";
 import { computeMove, descendantIds, type DropPlacement } from "@selfnote/core";
 import tokens from "@selfnote/core/tokens.json";
 
@@ -66,7 +68,6 @@ import { closeDesktopWindow, isDesktop, setDesktopTitle } from "./desktop";
 import { SettingsDialog, type SettingsSection, type ThemeChoice } from "./Settings";
 import {
   Button,
-  Chip,
   EmptyState,
   ErrorState,
   Field,
@@ -80,7 +81,9 @@ import {
   Popover,
   SkeletonRows,
   ToastHost,
+  ViewHeading,
   ViewTitle,
+  SyncDot,
   cls,
   errorMessage,
   toast,
@@ -237,14 +240,17 @@ function AppRoot() {
   const [error, setError] = useState<string | null>(null);
   // The Settings dialog and the section it opens on.
   const [settings, setSettings] = useState<SettingsSection | null>(null);
-  // Labels are hidden until asked for: the chips are the one thing in the UI
-  // that is not ink on paper, and most pages do not need them in view. The
-  // choice is per device, like the theme.
+  // Labels are shown unless switched off (the sidebar's Labels toggle). In v2
+  // colour belongs to the user's things, labels among them, so they are on by
+  // default. The key is new: the old one ("selfnote_labels_shown") held "0" on
+  // every device that had never chosen, so it cannot tell a choice from a default.
   const [labelsShown, setLabelsShown] = useState<boolean>(
-    () => localStorage.getItem("selfnote_labels_shown") === "1",
+    () => localStorage.getItem("selfnote_labels") !== "off",
   );
+  // The open page's sync state, mirrored to the sidebar footer.
+  const [syncStatus, setSyncStatus] = useState<ConnectionStatus | null>(null);
   useEffect(() => {
-    localStorage.setItem("selfnote_labels_shown", labelsShown ? "1" : "0");
+    localStorage.setItem("selfnote_labels", labelsShown ? "on" : "off");
   }, [labelsShown]);
 
   /*
@@ -653,6 +659,7 @@ function AppRoot() {
         onTrash={trash}
         onMove={(id, patch) => void movePage(id, patch)}
         onOpenSearch={() => setShowSearch(true)}
+        syncStatus={view === "editor" && activeDoc ? syncStatus : null}
         onOpenSettings={() => {
           // The dialog opens over the page, so the drawer gets out of the way.
           setDrawerOpen(false);
@@ -681,7 +688,7 @@ function AppRoot() {
           onClose={() => setShowSearch(false)}
         />
       )}
-      <main className="main">
+      <div className="desk-main">
         <TabStrip
           tabs={tabs}
           docs={docs}
@@ -691,6 +698,8 @@ function AppRoot() {
           onNew={() => createPage(null)}
           sidebarToggle={!sidebarShown || narrow ? toggleSidebar : undefined}
         />
+        {/* The one sheet (DESIGN.md W1): every page and view renders inside it. */}
+        <main className={cls("sheet", view === "graph" && "sheet-bleed")}>
         {view === "graph" && workspaceId ? (
           <GraphView workspaceId={workspaceId} activeId={activeId} onOpen={openDoc} />
         ) : view === "tasks" && workspaceId ? (
@@ -718,6 +727,7 @@ function AppRoot() {
             onAutoTitle={handleAutoTitle}
             autoFocus={focusDocId === activeId}
             onFocused={() => setFocusDocId(null)}
+            onStatus={setSyncStatus}
           />
         ) : (
           <div className="view">
@@ -727,6 +737,7 @@ function AppRoot() {
             <div className="view-body">
               <div className="view-scroll">
                 <div className="column doc">
+                  <ViewHeading>Pages</ViewHeading>
                   <EmptyState
                     title={docs.length === 0 ? "Nothing here yet. Start with a page." : "No page open."}
                     action={{
@@ -740,7 +751,8 @@ function AppRoot() {
             </div>
           </div>
         )}
-      </main>
+        </main>
+      </div>
     </div>
   );
 }
@@ -881,10 +893,10 @@ function LoginScreen({
 /* ============================= tab strip ============================= */
 
 /**
- * Browser-style tabs over the main pane, one per open page, on the desk
- * plane. The tab of the page being shown joins the page plane below; while a
- * view (Tasks, Graph, ...) is showing no tab is lit, since the view is where
- * you are (F5). Middle-click closes, like a browser.
+ * Browser-style tabs above the sheet, one per open page, on the desk: pills,
+ * the one being shown raised off the desk. While a view (Tasks, Graph, ...)
+ * is showing no tab is lit, since the view is where you are (F5).
+ * Middle-click closes, like a browser.
  */
 function TabStrip({
   tabs,
@@ -941,7 +953,7 @@ function TabStrip({
                 if (e.button === 1) onClose(id);
               }}
             >
-              {d?.icon && <span className="tab-icon">{d.icon}</span>}
+              <span className="tab-icon">{d?.icon || <Icon name="file-text" size={14} />}</span>
               <span className="tab-title">{d?.title || "Untitled"}</span>
               <button
                 className="tab-close"
@@ -960,7 +972,7 @@ function TabStrip({
           );
         })}
       </div>
-      <IconButton icon="plus" label="New page" onClick={onNew} />
+      <IconButton icon="plus" label="New page" className="tab-new" onClick={onNew} />
     </div>
   );
 }
@@ -1096,15 +1108,16 @@ function AssetsView({
   return (
     <div className="view">
       <HeaderBar>
-        <ViewTitle
-          count={assets ? `${assets.length} file${assets.length === 1 ? "" : "s"}` : undefined}
-        >
-          Assets
-        </ViewTitle>
+        <ViewTitle>Assets</ViewTitle>
       </HeaderBar>
       <div className="view-body">
         <div className="view-scroll">
           <div className="column">
+            <ViewHeading
+              meta={assets ? `${assets.length} file${assets.length === 1 ? "" : "s"}` : undefined}
+            >
+              Assets
+            </ViewHeading>
             {err && !assets ? (
               <ErrorState message={err} onRetry={load} />
             ) : !assets ? (
@@ -1208,13 +1221,14 @@ function ShelfView({
   return (
     <div className="view">
       <HeaderBar>
-        <ViewTitle count={docs ? `${docs.length} page${docs.length === 1 ? "" : "s"}` : undefined}>
-          {shelf === "archive" ? "Archive" : "Trash"}
-        </ViewTitle>
+        <ViewTitle>{shelf === "archive" ? "Archive" : "Trash"}</ViewTitle>
       </HeaderBar>
       <div className="view-body">
         <div className="view-scroll">
           <div className="column">
+            <ViewHeading meta={docs ? `${docs.length} page${docs.length === 1 ? "" : "s"}` : undefined}>
+              {shelf === "archive" ? "Archive" : "Trash"}
+            </ViewHeading>
             {err && !docs ? (
               <ErrorState message={err} onRetry={load} />
             ) : !docs ? (
@@ -1233,7 +1247,6 @@ function ShelfView({
                   key={d.id}
                   icon={d.icon || <Icon name="file-text" size={16} />}
                   title={d.title || "Untitled"}
-                  titleClassName="serif"
                   meta={new Date(d.updated_at).toLocaleDateString()}
                   actions={
                     <>
@@ -1297,10 +1310,25 @@ const VIEW_NAMES: Record<Exclude<MainView, "editor">, string> = {
 
 const LABELS_OPEN_HINT = "Labels: show label chips on pages and filter the tree";
 
+/** The sync state in a few words, for the sidebar footer and the toolbar. */
+const SYNC_SHORT: Record<ConnectionStatus, string> = {
+  connecting: "Connecting",
+  connected: "Synced",
+  disconnected: "Reconnecting",
+  offline: "Offline",
+};
+const SYNC_TONE: Record<ConnectionStatus, "live" | "warn" | "danger" | "idle"> = {
+  connecting: "warn",
+  connected: "live",
+  disconnected: "danger",
+  offline: "idle",
+};
+
 /**
- * The desk (docs/DESIGN.md W2), all sans, top to bottom: the wordmark and a
- * hide button; Search, Tasks and Graph; the Pages tree; the Labels
- * disclosure; the Library; and Settings.
+ * The desk (docs/DESIGN.md W2), all sans, top to bottom: the wordmark with
+ * Hide and New page; Search, Tasks and Graph; the Pages tree; the Labels
+ * disclosure; then, pinned to the bottom, Assets, Archive, Trash and Settings
+ * with the sync state.
  */
 function Sidebar({
   className,
@@ -1321,7 +1349,10 @@ function Sidebar({
   onMove,
   onOpenSearch,
   onOpenSettings,
+  syncStatus,
 }: {
+  /** The open page's sync state, shown beside Settings; null with no page open. */
+  syncStatus: ConnectionStatus | null;
   docs: Document[];
   activeId: string | null;
   workspaceId: string | null;
@@ -1611,7 +1642,7 @@ function Sidebar({
       }}
     >
       <Icon name={icon} size={16} />
-      {label}
+      <span className="nav-row-text">{label}</span>
     </button>
   );
 
@@ -1622,9 +1653,35 @@ function Sidebar({
       onClick={() => onOpenView(target)}
     >
       <Icon name={icon} size={16} />
-      {label}
+      <span className="nav-row-text">{label}</span>
     </button>
   );
+
+  // Pages per label, among active pages, for the count on each label row.
+  const labelCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const [docId, ids] of docLabelIds) {
+      if (!activeIds.has(docId)) continue;
+      for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return counts;
+  }, [docLabelIds, activeIds]);
+
+  const labelRow = (l: Label) => (
+    <button
+      key={l.id}
+      className="nav-row label-row"
+      aria-pressed={filterLabel === l.id}
+      title={filterLabel === l.id ? "Show every page" : `Show pages labelled ${l.name}`}
+      onClick={() => setFilterLabel((cur) => (cur === l.id ? null : l.id))}
+    >
+      <span className={`label-swatch tint-${labelTint(l)}`} aria-hidden />
+      <span className="nav-row-text">{l.name}</span>
+      <span className="nav-count">{labelCounts.get(l.id) ?? 0}</span>
+    </button>
+  );
+
+  const searchKey = MOD === "⌘" ? "⌘K" : "Ctrl K";
 
   return (
     <aside
@@ -1634,150 +1691,162 @@ function Sidebar({
     >
       <div className="sidebar-head">
         <span className="brand">selfnote</span>
-        <IconButton
-          icon={narrow ? "x" : "panel-left"}
-          label={narrow ? "Close sidebar" : "Hide sidebar"}
-          title={narrow ? "Close sidebar" : `Hide sidebar (${MOD}\\)`}
-          onClick={onHide}
-        />
+        <span className="sidebar-head-actions">
+          <IconButton
+            icon={narrow ? "x" : "panel-left"}
+            label={narrow ? "Close sidebar" : "Hide sidebar"}
+            title={narrow ? "Close sidebar" : `Hide sidebar (${MOD}\\)`}
+            onClick={onHide}
+          />
+          <IconButton icon="square-pen" label="New page" onClick={() => onCreate(null)} />
+        </span>
       </div>
 
-      <nav className="sidebar-nav" aria-label="Navigation">
-        <button className="nav-row" onClick={onOpenSearch} title={`Search (${MOD}K)`}>
-          <Icon name="search" size={16} />
-          Search
-          <span className="nav-kbd">{MOD}K</span>
-        </button>
-        {navRow("tasks", "Tasks", "check-square")}
-        {navRow("graph", "Graph", "git-branch")}
-      </nav>
-
-      <div className="sidebar-pages">
-        <div className="section-label">
-          <span className="section-label-text">
-            {filterLabel
-              ? `Pages labelled ${usedLabels.find((l) => l.id === filterLabel)?.name ?? ""}`
-              : "Pages"}
-          </span>
-          {filterLabel ? (
-            <IconButton icon="x" label="Clear the label filter" onClick={() => setFilterLabel(null)} />
-          ) : (
-            <IconButton
-              icon="chevrons-down-up"
-              label={allCollapsed ? "Expand all" : "Collapse all"}
-              onClick={toggleCollapseAll}
-              disabled={parentIds.length === 0}
-            />
-          )}
-          <IconButton icon="plus" label="New page" onClick={() => onCreate(null)} />
-        </div>
-        <div
-          className="tree"
-          /*
-           * Empty space below the tree is the way back out to the top level: a
-           * nested page otherwise has no drop target for "no parent", since
-           * every row means "inside this one".
-           */
-          onDragOver={(e) => {
-            if (!dragId || e.target !== e.currentTarget) return;
-            e.preventDefault();
-            setDropHint({ id: null, at: "inside" });
-          }}
-          onDrop={(e) => {
-            if (!dragId || e.target !== e.currentTarget) return;
-            e.preventDefault();
-            dropOn(null, "inside");
-          }}
-        >
-          {filteredDocs ? (
-            filteredDocs.length === 0 ? (
-              <div className="tree-empty">No pages with this label</div>
-            ) : (
-              filteredDocs.map((d) => (
-                <Row
-                  key={d.id}
-                  doc={d}
-                  depth={0}
-                  active={d.id === selectedId}
-                  hasChildren={false}
-                  expanded={false}
-                  {...rowProps}
-                >
-                  {null}
-                </Row>
-              ))
-            )
-          ) : docs.length === 0 ? (
-            <div className="tree-empty">No pages yet</div>
-          ) : (
-            renderTree(null, 0)
-          )}
-        </div>
-      </div>
-
-      <div className="sidebar-lower">
-        {/* A disclosure, not a place: open or closed, never the selection style. */}
-        <div className="section-label">
-          <button
-            className="section-label-toggle"
-            aria-expanded={labelsShown}
-            title={LABELS_OPEN_HINT}
-            onClick={onToggleLabels}
-          >
-            <Icon name={labelsShown ? "chevron-down" : "chevron-right"} size={12} />
-            Labels
+      <div
+        className="sidebar-scroll"
+        /*
+         * Blank space under the sections is a drop target for "no parent" too:
+         * the tree is only as tall as its rows, so its own blank strip is thin.
+         */
+        onDragOver={(e) => {
+          if (!dragId || e.target !== e.currentTarget) return;
+          e.preventDefault();
+          setDropHint({ id: null, at: "inside" });
+        }}
+        onDrop={(e) => {
+          if (!dragId || e.target !== e.currentTarget) return;
+          e.preventDefault();
+          dropOn(null, "inside");
+        }}
+      >
+        <nav className="sidebar-section" aria-label="Navigation">
+          <button className="search-field" onClick={onOpenSearch} title={`Search (${MOD}K)`}>
+            <Icon name="search" size={15} />
+            <span className="search-field-text">Search or jump to</span>
+            <kbd className="kbd">{searchKey}</kbd>
           </button>
-        </div>
-        {/* An active filter keeps its chip in view even while closed, so a
-            filtered tree is never a mystery. */}
-        {(labelsShown || filterLabel) &&
-          (usedLabels.length === 0 ? (
-            labelsShown && <div className="label-filter-empty">No labels yet.</div>
-          ) : (
-            <div className="label-filter">
-              {(labelsShown ? visibleLabels : usedLabels.filter((l) => l.id === filterLabel)).map(
-                (l) => (
-                  <Chip
-                    key={l.id}
-                    on={filterLabel === l.id}
-                    onClick={() => setFilterLabel((cur) => (cur === l.id ? null : l.id))}
-                  >
-                    {l.name}
-                  </Chip>
-                ),
-              )}
-              {labelsShown && usedLabels.length > LABEL_FILTER_PREVIEW && (
-                <Chip onClick={() => setLabelsExpanded((v) => !v)}>
-                  {labelsExpanded ? "Fewer" : `${usedLabels.length - visibleLabels.length} more`}
-                </Chip>
-              )}
-            </div>
-          ))}
-
-        <div className="section-label">
-          <span className="section-label-text">Library</span>
-        </div>
-        <nav className="sidebar-nav" aria-label="Library">
-          {navRow("assets", "Assets", "paperclip")}
-          {shelfRow("archive", "Archive", "archive", onArchive)}
-          {shelfRow("trash", "Trash", "trash-2", onTrash)}
+          {navRow("tasks", "Tasks", "check-square")}
+          {navRow("graph", "Graph", "graph")}
         </nav>
+
+        <section className="sidebar-section" aria-label="Pages">
+          <div className="section-label">
+            <span className="section-label-text">
+              {filterLabel
+                ? `Pages labelled ${usedLabels.find((l) => l.id === filterLabel)?.name ?? ""}`
+                : "Pages"}
+            </span>
+            {filterLabel ? (
+              <IconButton icon="x" label="Clear the label filter" size={14} onClick={() => setFilterLabel(null)} />
+            ) : (
+              <IconButton
+                icon="chevrons-down-up"
+                label={allCollapsed ? "Expand all" : "Collapse all"}
+                size={14}
+                className="section-label-extra"
+                onClick={toggleCollapseAll}
+                disabled={parentIds.length === 0}
+              />
+            )}
+            <IconButton icon="plus" label="New page" size={14} onClick={() => onCreate(null)} />
+          </div>
+          <div
+            className="tree"
+            /*
+             * Empty space below the tree is the way back out to the top level: a
+             * nested page otherwise has no drop target for "no parent", since
+             * every row means "inside this one".
+             */
+            onDragOver={(e) => {
+              if (!dragId || e.target !== e.currentTarget) return;
+              e.preventDefault();
+              setDropHint({ id: null, at: "inside" });
+            }}
+            onDrop={(e) => {
+              if (!dragId || e.target !== e.currentTarget) return;
+              e.preventDefault();
+              dropOn(null, "inside");
+            }}
+          >
+            {filteredDocs ? (
+              filteredDocs.length === 0 ? (
+                <div className="tree-empty">No pages with this label</div>
+              ) : (
+                filteredDocs.map((d) => (
+                  <Row
+                    key={d.id}
+                    doc={d}
+                    depth={0}
+                    active={d.id === selectedId}
+                    hasChildren={false}
+                    expanded={false}
+                    {...rowProps}
+                  >
+                    {null}
+                  </Row>
+                ))
+              )
+            ) : docs.length === 0 ? (
+              <div className="tree-empty">No pages yet</div>
+            ) : (
+              renderTree(null, 0)
+            )}
+          </div>
+        </section>
+
+        <section className="sidebar-section" aria-label="Labels">
+          {/* A disclosure, not a place: open or closed, never the selection style. */}
+          <div className="section-label">
+            <button
+              className="section-label-toggle"
+              aria-expanded={labelsShown}
+              title={LABELS_OPEN_HINT}
+              onClick={onToggleLabels}
+            >
+              Labels
+              <Icon name={labelsShown ? "chevron-down" : "chevron-right"} size={12} />
+            </button>
+          </div>
+          {/* An active filter keeps its row in view even while closed, so a
+              filtered tree is never a mystery. */}
+          {(labelsShown || filterLabel) &&
+            (usedLabels.length === 0 ? (
+              labelsShown && <div className="tree-empty">No labels yet.</div>
+            ) : (
+              <>
+                {(labelsShown ? visibleLabels : usedLabels.filter((l) => l.id === filterLabel)).map(labelRow)}
+                {labelsShown && usedLabels.length > LABEL_FILTER_PREVIEW && (
+                  <button className="nav-row nav-row-quiet" onClick={() => setLabelsExpanded((v) => !v)}>
+                    <span className="label-swatch" aria-hidden />
+                    <span className="nav-row-text">
+                      {labelsExpanded ? "Fewer" : `${usedLabels.length - visibleLabels.length} more`}
+                    </span>
+                  </button>
+                )}
+              </>
+            ))}
+        </section>
       </div>
 
-      <div className="sidebar-foot">
+      <nav className="sidebar-foot" aria-label="Library">
+        {navRow("assets", "Assets", "paperclip")}
+        {shelfRow("archive", "Archive", "archive", onArchive)}
+        {shelfRow("trash", "Trash", "trash-2", onTrash)}
+        <div className="sidebar-divider" role="separator" />
         <button className="nav-row" onClick={onOpenSettings}>
-          <Icon name="settings" size={16} />
-          Settings
+          <Icon name="sliders" size={16} />
+          <span className="nav-row-text">Settings</span>
+          {syncStatus && <SyncDot tone={SYNC_TONE[syncStatus]}>{SYNC_SHORT[syncStatus]}</SyncDot>}
         </button>
-      </div>
+      </nav>
       <div className="sidebar-resize" onMouseDown={startResize} aria-hidden />
     </aside>
   );
 }
 
 /**
- * One page in the tree: chevron (parents), the page's icon, its title, and on
- * hover two actions, add a sub-page and a "more" menu (Rename, Archive, Move to
+ * One page in the tree, 30 high: chevron (parents) or a spacer, the page's
+ * icon, its title, and on hover two actions, add a sub-page and a "more" menu (Rename, Archive, Move to
  * trash). Right-click opens the same menu at the pointer.
  */
 function Row({
@@ -1866,7 +1935,7 @@ function Row({
     <>
       <div
         className={rowClass}
-        style={{ paddingLeft: 4 + depth * 16 }}
+        data-depth={depth}
         // Focusable so a page can be opened from the keyboard: Enter opens it,
         // and the row's own buttons stay separate Tab stops.
         tabIndex={editing ? undefined : 0}
@@ -1926,7 +1995,7 @@ function Row({
               onToggle(doc.id);
             }}
           >
-            <Icon name={expanded ? "chevron-down" : "chevron-right"} size={12} />
+            <Icon name={expanded ? "chevron-down" : "chevron-right"} size={14} />
           </button>
         ) : (
           <span className="row-spacer" />
@@ -2005,7 +2074,12 @@ function Row({
         </MenuItem>
       </Menu>
       )}
-      {children}
+      {/* Children sit in a block with the indent guide on its left (W2). */}
+      {children && (!Array.isArray(children) || children.length > 0) ? (
+        <div className="tree-children" role="group">
+          {children}
+        </div>
+      ) : null}
     </>
   );
 }
@@ -2184,14 +2258,6 @@ function useConnectionLifecycle(
   }, [connection, onStatus]);
 }
 
-// Theme-aware via the "Ink & Paper" CSS tokens (matches the mobile StatusDot).
-const STATUS_COLOR: Record<ConnectionStatus, string> = {
-  connecting: "var(--warn)",
-  connected: "var(--live)",
-  disconnected: "var(--danger)",
-  offline: "var(--muted)",
-};
-
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
   connecting: "Connecting…",
   connected: "Synced",
@@ -2210,87 +2276,400 @@ interface EditorPaneProps {
   onOpenPage: (id: string) => void;
   onRename: (id: string, title: string) => void;
   onAutoTitle: (title: string) => void;
-  /** Put the caret in the editor once it is ready (a page just created). */
+  /** Put the caret in the title once the editor is ready (a page just created). */
   autoFocus?: boolean;
   onFocused?: () => void;
+  /** The connection's state, mirrored to the sidebar footer. */
+  onStatus?: (s: ConnectionStatus | null) => void;
 }
 
 /**
- * A page's identity in the header bar (W3): the parent chain in ink soft
- * (each crumb opens that page), then the page's icon and title. Clicking the
- * title renames the page in place.
+ * Where the page sits, in the toolbar (W3): its ancestors in ink soft (each
+ * one opens that page), a faint slash, then the page itself in ink. The title
+ * is edited in the document, not here.
  */
-function PageIdentity({
+function PageCrumbs({
   doc,
   crumbs,
   onOpenPage,
-  onRename,
-  canRename,
 }: {
   doc: Document;
   crumbs: Document[];
   onOpenPage: (id: string) => void;
-  onRename: (id: string, title: string) => void;
-  canRename: boolean;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(doc.title);
-  const commit = () => {
-    setEditing(false);
-    if (draft.trim() && draft !== doc.title) onRename(doc.id, draft);
+  return (
+    <nav className="crumbs" aria-label="Breadcrumb">
+      {crumbs.map((c) => (
+        <span key={c.id} className="crumb-item">
+          <button className="crumb" title={c.title || "Untitled"} onClick={() => onOpenPage(c.id)}>
+            {c.title || "Untitled"}
+          </button>
+          <span className="crumb-sep" aria-hidden>
+            /
+          </span>
+        </span>
+      ))}
+      <span className="crumb-current" aria-current="page" title={doc.title || "Untitled"}>
+        {doc.title || "Untitled"}
+      </span>
+    </nav>
+  );
+}
+
+/**
+ * The page title, in the document (W5): a 46px serif heading that is also the
+ * page's name. Typing renames the page (debounced, and again on blur), using
+ * the same call as renaming from the tree. Enter moves the caret into the body.
+ * A page still called "Untitled" shows an empty title with that placeholder.
+ */
+function PageTitle({
+  doc,
+  canRename,
+  onRename,
+  onEnter,
+  inputRef,
+}: {
+  doc: Document;
+  canRename: boolean;
+  onRename: (id: string, title: string) => void;
+  onEnter: () => void;
+  inputRef: React.RefObject<HTMLTextAreaElement | null>;
+}) {
+  const stored = doc.title === "Untitled" ? "" : doc.title;
+  const [draft, setDraft] = useState(stored);
+  const editing = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Typed since the last rename was sent. Focusing and leaving the field must
+  // not rename (a stored title may be untrimmed), and Enter followed by blur
+  // must send one rename, not two.
+  const dirty = useRef(false);
+  const latest = useRef(stored);
+  // A rename from elsewhere (the tree, another device) shows up here, but never
+  // over what is being typed.
+  useEffect(() => {
+    if (!editing.current) setDraft(stored);
+  }, [stored]);
+  const commit = (value: string) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    if (!dirty.current) return;
+    dirty.current = false;
+    const next = value.trim();
+    if ((next || "Untitled") !== doc.title) onRename(doc.id, next);
+  };
+  // Closing the tab inside the debounce gives no blur: send what was typed.
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+  useEffect(
+    () => () => {
+      if (timer.current) commitRef.current(latest.current);
+    },
+    [],
+  );
+  // The heading wraps, so the field grows with it.
+  const fit = useCallback(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "0px";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [inputRef]);
+  useLayoutEffect(fit, [draft, fit]);
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(fit);
+    ro.observe(el.parentElement ?? el);
+    return () => ro.disconnect();
+  }, [fit, inputRef]);
+
+  return (
+    <h1 className="page-title-h">
+      <textarea
+        ref={inputRef}
+        className="page-title"
+        rows={1}
+        value={draft}
+        placeholder="Untitled"
+        aria-label="Page title"
+        readOnly={!canRename}
+        spellCheck
+        onFocus={() => {
+          editing.current = true;
+        }}
+        onBlur={() => {
+          editing.current = false;
+          if (canRename) commit(draft);
+        }}
+        onChange={(e) => {
+          const v = e.target.value.replace(/\s*\n\s*/g, " ");
+          setDraft(v);
+          latest.current = v;
+          dirty.current = true;
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = null;
+          // Not mid-composition: the page would briefly take the unconfirmed text.
+          if ((e.nativeEvent as InputEvent).isComposing) return;
+          timer.current = setTimeout(() => commit(v), 800);
+        }}
+        onCompositionEnd={(e) => {
+          const v = e.currentTarget.value.replace(/\s*\n\s*/g, " ");
+          latest.current = v;
+          dirty.current = true;
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(() => commit(v), 800);
+        }}
+        onKeyDown={(e) => {
+          // 229: WebKit reports the Enter that confirms an IME candidate after
+          // compositionend, with isComposing already false.
+          if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+            e.preventDefault();
+            if (canRename) commit(draft);
+            onEnter();
+          }
+        }}
+      />
+    </h1>
+  );
+}
+
+/** One entry of the "On this page" outline. */
+interface OutlineItem {
+  key: string;
+  text: string;
+  level: number;
+  el: HTMLElement;
+}
+
+/**
+ * "On this page" (W5): the document's H1 to H3, read from the editor's DOM
+ * and kept current as it changes, with the section in view in ink. Click
+ * scrolls to the heading. Absent below two headings; CSS hides it on a narrow
+ * sheet, and the caller while a side panel is open.
+ */
+function Outline({
+  scrollRef,
+  refsCount,
+}: {
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+  /** Linked references below the document; listed last when there are any. */
+  refsCount: number;
+}) {
+  const [items, setItems] = useState<OutlineItem[]>([]);
+  const [current, setCurrent] = useState<string | null>(null);
+  // A clicked entry stays current while its smooth scroll runs, and after it
+  // when the page cannot scroll that far (a heading near the end).
+  const pinnedUntil = useRef(0);
+  // Room for it beside the column: hidden on a sheet narrower than about 1100.
+  const [roomy, setRoomy] = useState(true);
+  useEffect(() => {
+    const root = scrollRef.current;
+    if (!root) return;
+    const measure = () => setRoomy(root.clientWidth >= 1100);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(root);
+    return () => ro.disconnect();
+  }, [scrollRef]);
+
+  useEffect(() => {
+    const root = scrollRef.current;
+    if (!root) return;
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const read = () => {
+      const heads = [
+        ...root.querySelectorAll<HTMLElement>('.bn-editor .bn-block-content[data-content-type="heading"]'),
+      ];
+      const next = heads
+        .map((el, i) => ({
+          key: el.closest("[data-id]")?.getAttribute("data-id") ?? String(i),
+          text: (el.textContent ?? "").trim(),
+          level: Number(el.getAttribute("data-level") ?? "1") || 1,
+          el,
+        }))
+        .filter((h) => h.text && h.level <= 3);
+      setItems((cur) =>
+        cur.length === next.length &&
+        cur.every((c, i) => c.key === next[i].key && c.text === next[i].text && c.level === next[i].level && c.el === next[i].el)
+          ? cur
+          : next,
+      );
+    };
+    const mo = new MutationObserver(() => {
+      if (t) clearTimeout(t);
+      t = setTimeout(read, 250);
+    });
+    mo.observe(root, { subtree: true, childList: true, characterData: true });
+    read();
+    return () => {
+      mo.disconnect();
+      if (t) clearTimeout(t);
+    };
+  }, [scrollRef]);
+
+  useEffect(() => {
+    const root = scrollRef.current;
+    if (!root || items.length === 0) return;
+    const onScroll = () => {
+      if (Date.now() < pinnedUntil.current) return;
+      const top = root.getBoundingClientRect().top + 96;
+      let at: string | null = items[0].key;
+      for (const h of items) {
+        if (h.el.getBoundingClientRect().top <= top) at = h.key;
+        else break;
+      }
+      const refs = root.querySelector<HTMLElement>(".backlinks");
+      if (refsCount > 0 && refs && refs.getBoundingClientRect().top <= top) at = "__refs";
+      setCurrent(at);
+    };
+    onScroll();
+    root.addEventListener("scroll", onScroll, { passive: true });
+    return () => root.removeEventListener("scroll", onScroll);
+  }, [items, scrollRef, refsCount]);
+
+  if (items.length < 2 || !roomy) return null;
+  const go = (el: Element | null, key: string) => {
+    const root = scrollRef.current;
+    if (!root || !el) return;
+    pinnedUntil.current = Date.now() + 1000;
+    setCurrent(key);
+    // Scroll the page's own scroller. scrollIntoView would also scroll the
+    // sheet (overflow: hidden is still scrollable by script) and push the
+    // toolbar out of reach.
+    const top = el.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - 24;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    root.scrollTo({ top, behavior: calm ? "auto" : "smooth" });
   };
   return (
+    <nav className="outline" aria-label="On this page">
+      <span className="outline-title">On this page</span>
+      {items.map((h) => (
+        <button
+          key={h.key}
+          className={cls("outline-item", h.level === 3 && "deep", current === h.key && "current")}
+          aria-current={current === h.key ? "location" : undefined}
+          onClick={() => go(h.el, h.key)}
+        >
+          {h.text}
+        </button>
+      ))}
+      {refsCount > 0 && (
+        <button
+          className={cls("outline-item", current === "__refs" && "current")}
+          aria-current={current === "__refs" ? "location" : undefined}
+          onClick={() => go(scrollRef.current?.querySelector(".backlinks") ?? null, "__refs")}
+        >
+          Linked references
+        </button>
+      )}
+    </nav>
+  );
+}
+
+/** "Today", "Tomorrow", a weekday within the week, else "26 Jan". */
+function dueLabel(due: Date, now: Date): string {
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(due) - day(now)) / 86400000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if (days > 1 && days < 7) return due.toLocaleDateString(undefined, { weekday: "short" });
+  return due.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+/**
+ * Due dates on the page's to-dos (W7): a chip at the right end of each line
+ * that is an open inline task with a due date, an accent wash chip, or rose
+ * "Overdue" once it is past due. Read from the page's tasks (GET
+ * /documents/:id/tasks); drawn over the editor, never inside its DOM.
+ */
+function DueChips({
+  docId,
+  columnRef,
+  onAny,
+}: {
+  docId: string;
+  columnRef: React.RefObject<HTMLDivElement | null>;
+  /** Whether any chip is showing, so the column can keep their lines clear. */
+  onAny: (any: boolean) => void;
+}) {
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [chips, setChips] = useState<Array<{ id: string; top: number; right: number; label: string; overdue: boolean }>>([]);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      api
+        .listDocTasks(docId)
+        .then((ts) => alive && setTasks(ts.filter((t) => t.block_id && t.due_at && t.status !== "done")))
+        .catch(() => undefined);
+    void load();
+    // A date set in Tasks shows up when you come back to the page.
+    window.addEventListener("focus", load);
+    return () => {
+      alive = false;
+      window.removeEventListener("focus", load);
+    };
+  }, [docId]);
+
+  useEffect(() => {
+    const col = columnRef.current;
+    if (!col || tasks.length === 0) {
+      setChips([]);
+      return;
+    }
+    let raf = 0;
+    const place = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const c = col.getBoundingClientRect();
+        const now = new Date();
+        const next = [];
+        for (const t of tasks) {
+          const el = col.querySelector<HTMLElement>(
+            `.bn-block-outer[data-id="${CSS.escape(t.block_id!)}"] > .bn-block > .bn-block-content[data-content-type="checkListItem"]`,
+          );
+          if (!el || el.getAttribute("data-checked") === "true") continue;
+          const r = el.getBoundingClientRect();
+          const line = parseFloat(getComputedStyle(el).lineHeight) || 31;
+          const pad = parseFloat(getComputedStyle(el).paddingTop) || 0;
+          const due = new Date(t.due_at!);
+          // The same rule as the Tasks view: due earlier today is still "Today".
+          const overdue = groupFor(t, now) === "overdue";
+          next.push({
+            id: t.id,
+            top: r.top - c.top + pad + (line - 22) / 2,
+            right: c.right - r.right,
+            label: overdue ? "Overdue" : dueLabel(due, now),
+            overdue,
+          });
+        }
+        setChips(next);
+      });
+    };
+    place();
+    const mo = new MutationObserver(place);
+    mo.observe(col, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["data-checked"] });
+    const ro = new ResizeObserver(place);
+    ro.observe(col);
+    return () => {
+      cancelAnimationFrame(raf);
+      mo.disconnect();
+      ro.disconnect();
+    };
+  }, [tasks, columnRef]);
+
+  useEffect(() => onAny(chips.length > 0), [chips.length, onAny]);
+
+  return (
     <>
-      {crumbs.length > 0 && (
-        <nav className="crumbs" aria-label="Breadcrumb">
-          {crumbs.map((c) => (
-            <span key={c.id} className="crumb-item">
-              <button className="crumb" title={c.title || "Untitled"} onClick={() => onOpenPage(c.id)}>
-                {c.icon ? `${c.icon} ` : ""}
-                {c.title || "Untitled"}
-              </button>
-              <span className="crumb-sep" aria-hidden>
-                /
-              </span>
-            </span>
-          ))}
-        </nav>
-      )}
-      {editing ? (
-        <Input
-          className="bar-title-input"
-          autoFocus
-          value={draft}
-          aria-label="Page name"
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onFocus={(e) => e.target.select()}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") commit();
-            if (e.key === "Escape") {
-              // Handled here: Escape cancels the rename and closes nothing else.
-              e.preventDefault();
-              setDraft(doc.title);
-              setEditing(false);
-            }
-          }}
-        />
-      ) : (
-        <h1 className="bar-title-h">
-          <button
-            className="bar-title"
-            title={canRename ? "Rename this page" : doc.title || "Untitled"}
-            disabled={!canRename}
-            onClick={() => {
-              setDraft(doc.title);
-              setEditing(true);
-            }}
-          >
-            {doc.icon && <span className="bar-title-icon">{doc.icon}</span>}
-            <span className="bar-title-text">{doc.title || "Untitled"}</span>
-          </button>
-        </h1>
-      )}
+      {chips.map((c) => (
+        <span
+          key={c.id}
+          className={cls("due-chip", c.overdue && "tint-rose overdue")}
+          style={{ top: c.top, right: c.right }}
+        >
+          {c.label}
+        </span>
+      ))}
     </>
   );
 }
@@ -2326,17 +2705,15 @@ function EditorPane(props: EditorPaneProps) {
     return (
       <div className="view">
         <HeaderBar>
-          <PageIdentity
-            doc={doc}
-            crumbs={props.crumbs}
-            onOpenPage={props.onOpenPage}
-            onRename={props.onRename}
-            canRename={false}
-          />
+          <PageCrumbs doc={doc} crumbs={props.crumbs} onOpenPage={props.onOpenPage} />
         </HeaderBar>
         <div className="view-body">
           <div className="view-scroll">
             <div className="column doc">
+              {doc.icon && <div className="page-icon-tile">{doc.icon}</div>}
+              <h1 className="page-title-h">
+                <span className="page-title page-title-static">{doc.title === "Untitled" ? "" : doc.title}</span>
+              </h1>
               {err ? <ErrorState message={err} /> : <SkeletonRows count={6} />}
             </div>
           </div>
@@ -2363,6 +2740,7 @@ function EditorPaneInner({
   onAutoTitle,
   autoFocus,
   onFocused,
+  onStatus,
 }: EditorPaneProps & { token: string; mode: "rw" | "ro" }) {
   const connection = useMemo(
     () => createDocConnection(doc.id, { serverUrl: SYNC_URL, token }),
@@ -2468,6 +2846,34 @@ function EditorPaneInner({
   );
 
   useConnectionLifecycle(connection, setStatus);
+  const onStatusRef = useRef(onStatus);
+  onStatusRef.current = onStatus;
+  useEffect(() => {
+    onStatusRef.current?.(status);
+  }, [status]);
+  useEffect(() => () => onStatusRef.current?.(null), []);
+
+  // The title field and the scroller the outline watches.
+  const titleRef = useRef<HTMLTextAreaElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const columnRef = useRef<HTMLDivElement | null>(null);
+  const [refsCount, setRefsCount] = useState(0);
+  const [hasDue, setHasDue] = useState(false);
+  // Enter in the title: the caret goes to the start of the body.
+  const enterBody = () => {
+    const ed = editor as unknown as {
+      document: Array<{ id: string }>;
+      focus: () => void;
+      setTextCursorPosition: (block: { id: string }, placement: "start" | "end") => void;
+    } | null;
+    if (!ed) return;
+    try {
+      if (ed.document[0]) ed.setTextCursorPosition(ed.document[0], "start");
+      ed.focus();
+    } catch {
+      /* nothing to focus yet; a click still works */
+    }
+  };
 
   // A page just created takes the caret, so New page means "start typing".
   const onFocusedRef = useRef(onFocused);
@@ -2478,13 +2884,10 @@ function EditorPaneInner({
       onFocusedRef.current?.();
       return;
     }
-    // Next frame: the editor view is mounted but may still be laying out.
+    // Next frame: the editor view is mounted but may still be laying out. A
+    // new page starts at its title, which is where its name gets written.
     const raf = requestAnimationFrame(() => {
-      try {
-        (editor as unknown as { focus: () => void }).focus();
-      } catch {
-        /* nothing to focus; the user can still click in */
-      }
+      titleRef.current?.focus();
       onFocusedRef.current?.();
     });
     return () => cancelAnimationFrame(raf);
@@ -2561,8 +2964,14 @@ function EditorPaneInner({
     setTask(null);
   };
 
+  const userTitled = useRef(false);
+  const renameFromTitle = (id: string, title: string) => {
+    userTitled.current = title.trim() !== "";
+    if (titleTimer.current) clearTimeout(titleTimer.current);
+    onRename(id, title);
+  };
   const onFirstHeadingChange = (text: string) => {
-    if (doc.title !== "Untitled") return;
+    if (doc.title !== "Untitled" || userTitled.current) return;
     if (titleTimer.current) clearTimeout(titleTimer.current);
     titleTimer.current = setTimeout(() => onAutoTitle(text), 600);
   };
@@ -2594,18 +3003,15 @@ function EditorPaneInner({
 
   const actions = (
     <>
+      <SyncDot tone={SYNC_TONE[status]}>
+        <span title={STATUS_LABEL[status]}>{status === "connected" ? "Saved" : STATUS_LABEL[status]}</span>
+      </SyncDot>
       {/*
-        Only *other* editors are chipped: a chip for the local user answered a
+        Only *other* editors get an avatar: one for the local user answered a
         question nobody asks. `user` still carries a generated name and colour
         because Yjs awareness needs them to paint remote cursors.
       */}
       <PresenceChips connection={connection} />
-      {/* Quiet while everything is fine: a dot with a tooltip. Words only when
-          sync needs attention, which is the only time they say anything. */}
-      <span className="status" title={STATUS_LABEL[status]} role="status">
-        <span className="dot" style={{ background: STATUS_COLOR[status] }} />
-        {status !== "connected" && <span className="status-label">{STATUS_LABEL[status]}</span>}
-      </span>
       {attachments.length > 0 && (
         <Button
           variant="ghost"
@@ -2623,38 +3029,20 @@ function EditorPaneInner({
         <NoteAiActions editor={editor as unknown as ActionEditor | null} docId={doc.id} />
       )}
       {ai?.available && (
-        <Button
-          variant="ghost"
+        <IconButton
           icon="sparkles"
+          label="Assist"
           pressed={panel === "assist"}
           onClick={() => togglePanel("assist")}
-          aria-label="Assist"
-          title="Assist"
-        >
-          <span className="btn-label">Assist</span>
-        </Button>
+        />
       )}
-      <Button
-        variant="ghost"
-        icon="share-2"
-        pressed={share.open}
-        aria-label="Share"
-        title="Share"
-        aria-haspopup="dialog"
-        onClick={share.toggle}
-      >
-        <span className="btn-label">Share</span>
-      </Button>
-      <Button
-        variant="ghost"
+      <IconButton
         icon="clock"
-        pressed={panel === "history"}
+        label="Version history"
         title={`Version history (${MOD}Shift+H)`}
-        aria-label="Version history"
+        pressed={panel === "history"}
         onClick={() => togglePanel("history")}
-      >
-        <span className="btn-label">History</span>
-      </Button>
+      />
       <IconButton
         icon="more-horizontal"
         label="Page menu"
@@ -2662,23 +3050,29 @@ function EditorPaneInner({
         aria-haspopup="menu"
         onClick={more.toggle}
       />
+      {/* The one filled button in the bar (F8). */}
+      <Button
+        variant="primary"
+        size="sm"
+        className="bar-share"
+        aria-expanded={share.open}
+        aria-haspopup="dialog"
+        onClick={share.toggle}
+      >
+        Share
+      </Button>
     </>
   );
 
   return (
     <div className="view">
       <HeaderBar actions={actions}>
-        <PageIdentity
-          doc={doc}
-          crumbs={crumbs}
-          onOpenPage={onOpenPage}
-          onRename={onRename}
-          canRename={mode === "rw"}
-        />
+        <PageCrumbs doc={doc} crumbs={crumbs} onOpenPage={onOpenPage} />
       </HeaderBar>
 
       <div className="view-body">
         <div
+          ref={scrollRef}
           className="view-scroll"
           onClickCapture={(e) => {
             const a = (e.target as HTMLElement).closest("a");
@@ -2692,12 +3086,22 @@ function EditorPaneInner({
             }
           }}
         >
-          <div className="column doc">
+          <div ref={columnRef} className={cls("column doc", hasDue && "has-due")}>
+            <DueChips docId={doc.id} columnRef={columnRef} onAny={setHasDue} />
             <AiProposalBanner
               docId={doc.id}
               refreshKey={proposalRefresh}
               onReview={(proposals) => setReviewing(proposals)}
             />
+            {doc.icon && <div className="page-icon-tile">{doc.icon}</div>}
+            <PageTitle
+              doc={doc}
+              canRename={mode === "rw"}
+              onRename={renameFromTitle}
+              onEnter={enterBody}
+              inputRef={titleRef}
+            />
+            {/* W5: labels, then what the client already knows about the page. */}
             <div className="page-meta">
               <LabelBar
                 docId={doc.id}
@@ -2706,8 +3110,18 @@ function EditorPaneInner({
                 aiAvailable={!!ai?.available}
                 editor={editor as unknown as Parameters<typeof LabelBar>[0]["editor"]}
               />
-              {task && <TaskControls docId={doc.id} task={task} onChange={setTask} />}
+              {/* No "Edited" time: updated_at moves on rename and move, not on writing. */}
+              {refsCount > 0 && (
+                <span className="page-meta-text">
+                  {refsCount} linked page{refsCount === 1 ? "" : "s"}
+                </span>
+              )}
             </div>
+            {task && (
+              <div className="page-task">
+                <TaskControls docId={doc.id} task={task} onChange={setTask} />
+              </div>
+            )}
             <CollaborativeEditor
               connection={connection}
               user={user}
@@ -2748,9 +3162,16 @@ function EditorPaneInner({
                 ))}
               </section>
             )}
-            <BacklinksPanel docId={doc.id} refreshKey={backlinksRefresh} onOpen={onOpenPage} />
+            <BacklinksPanel
+              docId={doc.id}
+              pageTitle={doc.title}
+              refreshKey={backlinksRefresh}
+              onOpen={onOpenPage}
+              onCount={setRefsCount}
+            />
           </div>
         </div>
+        {panel === null && <Outline scrollRef={scrollRef} refsCount={refsCount} />}
         {assistMounted && ai && (
           <AssistPanel
             hidden={panel !== "assist"}

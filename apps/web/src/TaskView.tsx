@@ -24,6 +24,7 @@ import {
   ListRow,
   SegmentedControl,
   SkeletonRows,
+  ViewHeading,
   ViewTitle,
   toast,
 } from "./ui";
@@ -99,11 +100,12 @@ export function TaskView({
           <SegmentedControl label="Show tasks" options={FILTERS} value={filter} onChange={setFilter} />
         }
       >
-        <ViewTitle count={openCount !== null ? `${openCount} open` : undefined}>Tasks</ViewTitle>
+        <ViewTitle>Tasks</ViewTitle>
       </HeaderBar>
       <div className="view-body">
         <div className="view-scroll">
           <div className="column">
+            <ViewHeading meta={openCount !== null ? `${openCount} open` : undefined}>Tasks</ViewHeading>
             {error && !tasks ? (
               <ErrorState message={`Couldn’t load tasks. ${error}`} onRetry={() => void load()} />
             ) : tasks == null || visible == null ? (
@@ -192,7 +194,7 @@ function TaskRow({
       }
       icon={task.icon || <Icon name="file-text" size={16} />}
       title={task.title || "Untitled"}
-      titleClassName={task.status === "done" ? "serif done" : "serif"}
+      titleClassName={task.status === "done" ? "done" : undefined}
       meta={
         task.priority !== "none" || task.due_at ? (
           <>

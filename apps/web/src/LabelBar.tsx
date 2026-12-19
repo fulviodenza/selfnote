@@ -1,19 +1,19 @@
 /**
- * LabelBar (web): the note's labels as ink-on-paper chips under the topbar,
+ * LabelBar (web): the note's labels as tint chips in the page meta row,
  * with an add/remove picker over the workspace vocabulary and an AI "Suggest"
  * flow (`POST /ai/labels/suggest`) that proposes labels the user can accept one
  * by one. Suggestions are never persisted until accepted.
  *
- * Labels carry a server-side color, but the UI does not show it: the design
- * system is neutrals plus one accent, and a row of tinted chips was the one
- * thing on the page that broke that. The bar is also hidden until the user
- * switches labels on (the sidebar's Labels entry), so a page reads as text
- * first; `shown` false renders only the trailing page-metadata affordances.
+ * Colour belongs to the user's things (docs/DESIGN.md F8), labels among them:
+ * each chip takes its label's tint (labelTint in @selfnote/core, the same on
+ * mobile). The sidebar's Labels toggle can still switch them off; `shown`
+ * false renders only the trailing page-metadata affordances.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type BulkLabelStatus, type Label, type LabelSuggestion } from "./api";
+import { labelTint } from "@selfnote/core";
 import { Icon } from "./Icon";
-import { Popover } from "./ui";
+import { Popover, TintChip } from "./ui";
 
 /**
  * Fired on window whenever any label data changes (attach/detach, create,
@@ -254,16 +254,14 @@ export function LabelBar({
   return (
     <div className="label-bar">
       {labels.map((l) => (
-        <span key={l.id} className="label-chip">
+        <TintChip
+          key={l.id}
+          tint={labelTint(l)}
+          onRemove={() => toggle(l)}
+          removeLabel={`Remove label ${l.name}`}
+        >
           {l.name}
-          <button
-            className="label-chip-x"
-            aria-label={`Remove label ${l.name}`}
-            onClick={() => toggle(l)}
-          >
-            <Icon name="x" size={11} />
-          </button>
-        </span>
+        </TintChip>
       ))}
 
       <div className="label-add">
@@ -334,6 +332,7 @@ export function LabelBar({
                   return (
                     <div key={l.id} className={on ? "label-pop-item on" : "label-pop-item"}>
                       <button className="label-pop-main" onClick={() => toggle(l)}>
+                        <span className={`label-swatch tint-${labelTint(l)}`} aria-hidden />
                         <span className="label-pop-name">{l.name}</span>
                         {on ? <Icon name="check" size={13} /> : null}
                       </button>

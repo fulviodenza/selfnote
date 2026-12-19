@@ -313,3 +313,85 @@ export function computeMove(
   if (page.parent_id === target.parent_id && page.position === position) return null;
   return { parent_id: target.parent_id, position };
 }
+
+/* ------------------------------ label tints ------------------------------ */
+
+/**
+ * The five content tints (packages/core/tokens.json "tints"), in the order the
+ * name hash picks from. Changing the order recolours every label on every
+ * client, so append, never reorder.
+ */
+export const TINT_NAMES = ["violet", "amber", "blue", "green", "rose"] as const;
+export type TintName = (typeof TINT_NAMES)[number];
+
+/**
+ * The solid of each tint in both themes, so a label whose stored colour is
+ * one of them keeps that tint. A copy of tokens.json, checked by
+ * scripts/check-tokens.mjs.
+ */
+const TINT_SOLIDS: Record<string, TintName> = {
+  "#6e4fc9": "violet",
+  "#a58bf0": "violet",
+  "#a26a00": "amber",
+  "#e2b24d": "amber",
+  "#2f6bbf": "blue",
+  "#7fb0f0": "blue",
+  "#2f7d55": "green",
+  "#6fc494": "green",
+  "#b5415c": "rose",
+  "#ee8fa5": "rose",
+};
+
+/**
+ * The tint nearest a stored colour by hue, or null for a colour that says
+ * nothing (not a hex, or too grey to have a hue).
+ */
+function tintForHue(hex: string): TintName | null {
+  const m = /^#?([0-9a-f]{6})$/.exec(hex);
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) / 255;
+  const g = ((n >> 8) & 255) / 255;
+  const b = (n & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  if (d < 0.12) return null;
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  if (h < 15 || h >= 320) return "rose";
+  if (h < 65) return "amber";
+  if (h < 165) return "green";
+  if (h < 250) return "blue";
+  return "violet";
+}
+
+/**
+ * A label's tint, the same on web and mobile (docs/DESIGN.md, label tints).
+ * Labels carry a stored colour (the server cycles a palette when none is
+ * given): a tint name ("violet") or a tint solid maps straight back, and any
+ * other colour takes the tint nearest it by hue. A grey (the palette has a
+ * slate) or a missing colour says nothing, so that label takes a tint from a
+ * stable hash of its name (FNV-1a over the trimmed, lowercased name), and
+ * nothing has to be saved.
+ */
+export function labelTint(label: { name: string; color?: string | null }): TintName {
+  const stored = label.color?.trim().toLowerCase();
+  if (stored) {
+    if ((TINT_NAMES as readonly string[]).includes(stored)) return stored as TintName;
+    const known = TINT_SOLIDS[stored] ?? tintForHue(stored);
+    if (known) return known;
+  }
+  const name = label.name.trim().toLowerCase();
+  let h = 0x811c9dc5;
+  for (let i = 0; i < name.length; i++) {
+    h ^= name.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return TINT_NAMES[h % TINT_NAMES.length];
+}
+
+/** The tint a colour belongs to (a tint solid in either theme), else null. */
+export function tintForColor(color: string | null | undefined): TintName | null {
+  return (color && TINT_SOLIDS[color.trim().toLowerCase()]) || null;
+}

@@ -18,6 +18,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import type { TintName } from "@selfnote/core";
 import { Icon, type IconName } from "./Icon";
 
 /* ============================== toasts ============================== */
@@ -172,7 +173,8 @@ export const cls = (...names: Array<string | false | null | undefined>) =>
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
 /**
- * A text button. 32 tall; `size="lg"` is the 36 primary of a dialog or card.
+ * A text button. 32 tall; `size="sm"` is the 30 of the sheet toolbar (Share),
+ * `size="lg"` the 36 primary of a dialog or card.
  * `pressed` marks a toggle that is on (a panel open): a quiet wash, never the
  * selection style (F5).
  */
@@ -187,14 +189,14 @@ export function Button({
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
-  size?: "md" | "lg";
+  size?: "sm" | "md" | "lg";
   icon?: IconName;
   pressed?: boolean;
 }) {
   return (
     <button
       type={type}
-      className={cls("btn", `btn-${variant}`, size === "lg" && "btn-lg", className)}
+      className={cls("btn", `btn-${variant}`, size === "lg" && "btn-lg", size === "sm" && "btn-sm", className)}
       aria-pressed={pressed}
       {...rest}
     >
@@ -786,8 +788,8 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 /* ------------------------------ shell bars ------------------------------ */
 
 /**
- * The 48px header bar over every page and view: identity on the left,
- * actions on the right (docs/DESIGN.md W3).
+ * The sheet's toolbar (docs/DESIGN.md W3), 48 high with no line under it:
+ * where you are on the left, actions on the right.
  */
 export function HeaderBar({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
   return (
@@ -798,12 +800,71 @@ export function HeaderBar({ children, actions }: { children: ReactNode; actions?
   );
 }
 
-/** A view's name in the header bar, with an optional count beside it. */
-export function ViewTitle({ children, count }: { children: ReactNode; count?: ReactNode }) {
+/**
+ * A view's name in the toolbar: the last (and only) breadcrumb item. The big
+ * serif name sits in the column (ViewHeading); this one says where you are.
+ */
+export function ViewTitle({ children }: { children: ReactNode }) {
+  return <span className="crumb-current">{children}</span>;
+}
+
+/** A view's title at the top of its column: serif 34, with quiet meta beside it. */
+export function ViewHeading({ children, meta }: { children: ReactNode; meta?: ReactNode }) {
   return (
-    <span className="bar-view">
-      <h1 className="bar-view-title">{children}</h1>
-      {count !== undefined && count !== null && <span className="bar-count">{count}</span>}
+    <div className="view-heading">
+      <h1 className="view-heading-title">{children}</h1>
+      {meta !== undefined && meta !== null && <span className="view-heading-meta">{meta}</span>}
+    </div>
+  );
+}
+
+/* ------------------------------ tints ------------------------------ */
+
+/**
+ * A chip in one of the five content tints (labels, due dates): `bg` fill with
+ * `ink` text, 22 high. Colour is for the user's things only (DESIGN.md F8).
+ */
+export function TintChip({
+  tint,
+  children,
+  className,
+  onRemove,
+  removeLabel,
+}: {
+  tint: TintName;
+  children: ReactNode;
+  className?: string;
+  /** Shows a small x that calls this. */
+  onRemove?: () => void;
+  removeLabel?: string;
+}) {
+  return (
+    <span className={cls("tint-chip", `tint-${tint}`, className)}>
+      {children}
+      {onRemove && (
+        <button type="button" className="tint-chip-x" aria-label={removeLabel ?? "Remove"} onClick={onRemove}>
+          <Icon name="x" size={11} />
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** A collaborator: a 24 circle in their tint with an initial. */
+export function Avatar({ name, tint, title }: { name: string; tint: TintName | null; title?: string }) {
+  return (
+    <span className={cls("avatar", tint && `tint-${tint}`)} title={title ?? name} aria-label={title ?? name}>
+      {name.trim().charAt(0).toUpperCase() || "?"}
+    </span>
+  );
+}
+
+/** The sync state as words with a 6px dot: "Saved" while all is well. */
+export function SyncDot({ tone, children }: { tone: "live" | "warn" | "danger" | "idle"; children: ReactNode }) {
+  return (
+    <span className={cls("sync", `sync-${tone}`)} role="status">
+      <span className="sync-dot" aria-hidden />
+      {children}
     </span>
   );
 }

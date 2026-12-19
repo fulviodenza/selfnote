@@ -147,57 +147,46 @@ export const CalloutBlock = createReactBlockSpec(CALLOUT_CONFIG, {
 
 /* --------------------------------------------------------- CSS (shared) ---- */
 /**
- * Callout styles, using the Ink & Paper CSS vars. Injected once by the editor so
- * the block is styled wherever it renders (main editor + headless previews).
- * Also exported so the AI Assist chat can reuse the same `.callout` classes.
+ * Callout styles, using the host's design tokens (apps/web styles.css: the
+ * --tint-* variables). Injected once by the editor so the block is styled
+ * wherever it renders (main editor + headless previews). Also exported so the
+ * AI Assist chat can reuse the same `.callout` classes.
+ *
+ * Each kind is a content tint (docs/DESIGN.md): note blue, tip green, warning
+ * amber, important violet, caution rose. No border and no left bar.
  */
 export const CALLOUT_CSS = `
 .callout {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: flex-start;
   margin: 6px 0;
-  padding: 12px 14px;
-  border: 1px solid var(--callout-accent, var(--accent, #2b44c7));
-  border-left-width: 4px;
-  border-radius: var(--radius-md, 12px);
-  background: var(--callout-wash, var(--accent-wash, #eaedfb));
-  color: var(--fg, #1b1d22);
+  padding: 14px 18px;
+  border: none;
+  border-radius: 12px;
+  background: var(--t-bg);
+  color: var(--t-ink);
+  font-size: 17.5px;
+  line-height: 1.55;
 }
 .callout .callout-icon-wrap {
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 24px;
-  color: var(--callout-accent, var(--accent, #2b44c7));
+  height: 27px;
+  color: var(--t-solid);
   user-select: none;
 }
-.callout .callout-icon { display: block; }
+.callout .callout-icon { display: block; width: 18px; height: 18px; }
 .callout .callout-body { flex: 1; min-width: 0; }
 .callout .callout-body > * { margin: 0; }
 
-.callout-note {
-  --callout-accent: var(--accent, #2b44c7);
-  --callout-wash: var(--accent-wash, #eaedfb);
-}
-/* One hue: tip and important are ink, told apart by their icon. */
-.callout-tip {
-  --callout-accent: var(--fg, #1b1d22);
-  --callout-wash: var(--hover, #ecece8);
-}
-.callout-warning {
-  --callout-accent: var(--warn, #c1841e);
-  --callout-wash: var(--hover, #ecece8);
-}
-.callout-important {
-  --callout-accent: var(--fg, #1b1d22);
-  --callout-wash: var(--hover, #ecece8);
-}
-.callout-caution {
-  --callout-accent: var(--danger, #c4392b);
-  --callout-wash: var(--danger-wash, #f8e7e4);
-}
+.callout-note { --t-bg: var(--tint-blue-bg); --t-ink: var(--tint-blue-ink); --t-solid: var(--tint-blue-solid); }
+.callout-tip { --t-bg: var(--tint-green-bg); --t-ink: var(--tint-green-ink); --t-solid: var(--tint-green-solid); }
+.callout-warning { --t-bg: var(--tint-amber-bg); --t-ink: var(--tint-amber-ink); --t-solid: var(--tint-amber-solid); }
+.callout-important { --t-bg: var(--tint-violet-bg); --t-ink: var(--tint-violet-ink); --t-solid: var(--tint-violet-solid); }
+.callout-caution { --t-bg: var(--tint-rose-bg); --t-ink: var(--tint-rose-ink); --t-solid: var(--tint-rose-solid); }
 `;
 
 /** Inject {@link CALLOUT_CSS} once into <head> (idempotent, keyed by id). */

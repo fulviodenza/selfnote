@@ -13,6 +13,7 @@ import "./showcase.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import tokens from "@selfnote/core/tokens.json";
+import { TINT_NAMES, labelTint, tintForColor } from "@selfnote/core";
 import { Icon } from "../Icon";
 import {
   Button,
@@ -30,6 +31,10 @@ import {
   SegmentedControl,
   SidePanel,
   SkeletonRows,
+  Avatar,
+  SyncDot,
+  TintChip,
+  ViewHeading,
 } from "../ui";
 import { PRIORITY_LABEL, PRIORITY_MARK } from "../tasks";
 
@@ -81,18 +86,22 @@ function Section({ title, note, children }: { title: string; note?: string; chil
 const Row = ({ children }: { children: ReactNode }) => <div className="sc-row">{children}</div>;
 
 const COLOR_VARS: Array<[string, string]> = [
-  ["--paper", "paper"],
-  ["--bg", "surface"],
-  ["--hover", "surface sunken"],
-  ["--fg", "ink"],
-  ["--muted", "ink soft"],
-  ["--faint", "ink faint"],
-  ["--border", "hairline"],
-  ["--accent", "accent"],
-  ["--accent-press", "accent pressed"],
+  ["--paper", "paper (the desk)"],
+  ["--surface", "surface (the sheet)"],
+  ["--sunken", "surface sunken"],
+  ["--raised", "raised"],
+  ["--hover", "hover"],
+  ["--ink", "ink"],
+  ["--ink-body", "ink body"],
+  ["--ink-soft", "ink soft"],
+  ["--ink-faint", "ink faint (icons)"],
+  ["--hairline", "hairline"],
+  ["--hairline-soft", "hairline soft"],
+  ["--accent", "accent (ink)"],
   ["--accent-wash", "accent wash"],
-  ["--live", "live (sync only)"],
-  ["--warn", "warn (sync only)"],
+  ["--marker", "marker"],
+  ["--live", "live"],
+  ["--warn", "warn"],
   ["--danger", "danger"],
 ];
 
@@ -106,8 +115,8 @@ const CALLOUTS: Array<[string, string, string]> = [
 
 const CALLOUT_ICON: Record<string, Parameters<typeof Icon>[0]["name"]> = {
   note: "help-circle",
-  tip: "sparkles",
-  important: "check-square",
+  tip: "check",
+  important: "sparkles",
   warning: "clock",
   caution: "x",
 };
@@ -128,8 +137,9 @@ function Gallery() {
       <header className="sc-head">
         <h1 className="sc-h1">Selfnote components</h1>
         <p className="sc-note">
-          Ink and Paper: warm paper, slate ink, one cobalt accent. Live, warn and danger mean sync
-          state and destructive actions, never decoration. {theme === "dark" ? "Dark" : "Light"} theme.
+          Desk and sheet: a quiet desk, one raised sheet, and ink for everything the app says or
+          does. Hue belongs to the user's things: labels, highlights, callouts, presence, and
+          status. {theme === "dark" ? "Dark" : "Light"} theme.
         </p>
       </header>
 
@@ -145,36 +155,63 @@ function Gallery() {
         </div>
       </Section>
 
+      <Section title="Tints" note="Content colour only: labels, page icons, callouts, due chips, presence. A chip is bg with ink text; solid is a swatch or a stroke.">
+        <Row>
+          {TINT_NAMES.map((t) => (
+            <TintChip key={t} tint={t}>
+              {t[0].toUpperCase() + t.slice(1)}
+            </TintChip>
+          ))}
+        </Row>
+        <Row>
+          {TINT_NAMES.map((t) => (
+            <span key={t} className={`sc-prio tint-${t}`}>
+              <span className="label-swatch" />
+              {t}
+            </span>
+          ))}
+        </Row>
+        <Row>
+          {["Ada", "Linus", "Grace"].map((n, i) => (
+            <Avatar key={n} name={n} tint={tintForColor(tokens.presence[i])} />
+          ))}
+          <span className="sc-code">labelTint("Project") is {labelTint({ name: "Project" })}</span>
+        </Row>
+      </Section>
+
       <Section
         title="Type"
-        note="Sans is everything the app says; serif is the user's words on the page (F2). Sentence case, no all-caps."
+        note="Inter is everything the app says; Newsreader is the user's words: the page title, the document, empty-state lines. Sentence case, nothing below 12."
       >
         <div className="sc-type">
-          <div style={{ fontFamily: "var(--font-serif)", fontSize: 32, fontWeight: 600, lineHeight: 1.2 }}>
-            Heading 1, serif 32
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: 46, fontWeight: 600, lineHeight: 1.1, letterSpacing: "-0.022em" }}>
+            Page title 46
           </div>
-          <div style={{ fontFamily: "var(--font-serif)", fontSize: 24, fontWeight: 600, lineHeight: 1.3 }}>
-            Heading 2, serif 24
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: 32, fontWeight: 600, lineHeight: 1.2 }}>H1 32</div>
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: 27, fontWeight: 600, lineHeight: 1.25, letterSpacing: "-0.012em" }}>
+            H2 27
           </div>
-          <div style={{ fontFamily: "var(--font-serif)", fontSize: 19, fontWeight: 600 }}>Heading 3, serif 19</div>
-          <div style={{ fontFamily: "var(--font-serif)", fontSize: 17, lineHeight: 1.65 }}>
-            Body, serif 17 on 1.65, with <a className="doc-link" href="#type">a link</a> in the accent.
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: 21, fontWeight: 600, lineHeight: 1.35 }}>H3 21</div>
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: 18.5, lineHeight: 1.68, color: "var(--ink-body)" }}>
+            Body 18.5 on 1.68 in ink body, with <a className="doc-link" href="#type">a link</a>,{" "}
+            <mark className="sc-mark">a highlight</mark> and <code className="sc-inline-code">inline code</code>.
           </div>
-          <div style={{ fontSize: 15, fontWeight: 600 }}>Emphasised UI, sans 15</div>
-          <div style={{ fontSize: 14 }}>Default UI, sans 14</div>
-          <div style={{ fontSize: 13, color: "var(--muted)" }}>Secondary, sans 13, ink soft</div>
-          <div style={{ fontSize: 12, color: "var(--muted)" }}>Meta, sans 12</div>
+          <div style={{ fontSize: 13.5, fontWeight: 500 }}>UI row and button, Inter 13.5 / 500</div>
+          <div style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>Meta and section labels, Inter 12 to 12.5, ink soft</div>
         </div>
       </Section>
 
-      <Section title="Radius and elevation" note="Hairlines separate planes; one soft shadow, only for things that float.">
+      <Section title="Radius and elevation" note="The sheet: radius 14, a hairline ring and a soft shadow. Menus, popovers and dialogs: radius 12 and the floating shadow.">
         <Row>
           {(["sm", "md", "lg"] as const).map((r) => (
             <div key={r} className="sc-box" style={{ borderRadius: `var(--radius-${r})` }}>
               {r} {tokens.radius[r]}
             </div>
           ))}
-          <div className="sc-box" style={{ boxShadow: "var(--shadow-floating)", border: "none" }}>
+          <div className="sc-box" style={{ borderRadius: "var(--radius-sheet)", boxShadow: "var(--shadow-sheet)" }}>
+            sheet
+          </div>
+          <div className="sc-box" style={{ borderRadius: "var(--radius-md)", boxShadow: "var(--shadow-floating)" }}>
             floating
           </div>
         </Row>
@@ -182,13 +219,16 @@ function Gallery() {
 
       <Section
         title="Button"
-        note="32 tall, 36 for the primary of a dialog. One primary per screen; ghost inside bars; danger for what cannot be undone."
+        note="32 tall; 30 in the sheet toolbar, 36 for the primary of a dialog. One filled ink button per bar; ghost elsewhere in bars; danger for what cannot be undone."
       >
         <Row>
           <Button variant="primary">Create page</Button>
-          <Button variant="secondary">Cancel</Button>
-          <Button variant="ghost" icon="share-2">
+          <Button variant="primary" size="sm">
             Share
+          </Button>
+          <Button variant="secondary">Cancel</Button>
+          <Button variant="ghost" icon="link">
+            Copy link
           </Button>
           <Button variant="ghost" icon="clock" pressed>
             History
@@ -213,10 +253,11 @@ function Gallery() {
         </Row>
       </Section>
 
-      <Section title="IconButton" note="28 visual inside a 32 hit area. Pressed is a toggle, not a place.">
+      <Section title="IconButton" note="30 square, radius 7, ink soft until hovered. Pressed is a toggle, not a place.">
         <Row>
-          <IconButton icon="plus" label="New page" />
-          <IconButton icon="more-horizontal" label="More" />
+          <IconButton icon="sparkles" label="Assist" />
+          <IconButton icon="clock" label="History" />
+          <IconButton icon="more-horizontal" label="Page menu" />
           <IconButton icon="panel-left" label="Hide sidebar" pressed />
           <IconButton icon="chevrons-down-up" label="Collapse all" disabled />
         </Row>
@@ -236,11 +277,11 @@ function Gallery() {
           <Checkbox label="Checked" defaultChecked />
         </Row>
         <Row>
-          <Chip on>Work</Chip>
-          <Chip>Reading</Chip>
-          <Chip>Travel</Chip>
-          <span className="label-chip">reading</span>
+          <Chip on>All</Chip>
+          <Chip>Saved</Chip>
+          <Chip>Auto</Chip>
           <span className="label-chip suggestion">+ suggested</span>
+          <span className="kbd">Ctrl K</span>
         </Row>
         <Row>
           <SegmentedControl
@@ -256,7 +297,7 @@ function Gallery() {
         </Row>
       </Section>
 
-      <Section title="Menu, Popover" note="Surface, radius 12, hairline, the floating shadow; 32px items at 14 with a 16px icon.">
+      <Section title="Menu, Popover" note="Surface, radius 12, hairline ring, the floating shadow; 30 items, radius 7, the hover fill.">
         <Row>
           <div className="popover menu sc-static" role="menu">
             <MenuItem icon="edit-3">Rename</MenuItem>
@@ -280,7 +321,7 @@ function Gallery() {
         </Row>
       </Section>
 
-      <Section title="Dialog" note="A card on the scrim. Head bar with the title, body, and a footer for actions.">
+      <Section title="Dialog" note="A card on the scrim: a serif title in the head, the body, and a footer for actions.">
         <div className="sc-scrim">
           <div className="dialog sc-static" style={{ width: 380 }}>
             <div className="dialog-head">
@@ -300,7 +341,7 @@ function Gallery() {
         </div>
       </Section>
 
-      <Section title="SidePanel" note="History and Assist share one 360 slot under the header bar.">
+      <Section title="SidePanel" note="History and Assist share one 360 slot inside the sheet, under the toolbar.">
         <div className="sc-panel">
           <SidePanel
             title="Version history"
@@ -318,8 +359,9 @@ function Gallery() {
         </div>
       </Section>
 
-      <Section title="ListRow" note="40px rows; hairlines between groups only; metadata right aligned in 13 ink soft.">
+      <Section title="ListRow and ViewHeading" note="Views open with a serif title in an 880 column; rows are 40, page names in Inter, meta right aligned in ink soft.">
         <div className="sc-box sc-wide sc-list">
+          <ViewHeading meta="13 open">Tasks</ViewHeading>
           <section className="list-group">
             <div className="list-group-head">
               Today <span className="list-group-count">2</span>
@@ -328,7 +370,6 @@ function Gallery() {
               leading={<Checkbox aria-label="Done" />}
               icon={<Icon name="file-text" size={16} />}
               title="Draft the new pricing page copy"
-              titleClassName="serif"
               meta={
                 <>
                   <span className="task-prio prio-high">{PRIORITY_MARK.high}</span>
@@ -341,7 +382,7 @@ function Gallery() {
               leading={<Checkbox aria-label="Done" defaultChecked />}
               icon={<Icon name="file-text" size={16} />}
               title="Book the dentist"
-              titleClassName="serif done"
+              titleClassName="done"
               meta="Today"
               onClick={() => undefined}
             />
@@ -380,70 +421,139 @@ function Gallery() {
         </Row>
       </Section>
 
-      <Section title="Shell" note="The desk: navigation rows and the page tree. Exactly one row is where you are (F5).">
+      <Section title="The desk" note="Sidebar and tabs sit on the desk with no border. The one place you are is raised with a hairline ring (F5); children get the indent guide.">
         <div className="sc-desk">
-          <button className="nav-row">
-            <Icon name="search" size={16} />
-            Search <span className="nav-kbd">Ctrl+K</span>
+          <button className="search-field">
+            <Icon name="search" size={15} />
+            <span className="search-field-text">Search or jump to</span>
+            <kbd className="kbd">Ctrl K</kbd>
           </button>
-          <button className="nav-row active">
+          <button className="nav-row">
             <Icon name="check-square" size={16} />
-            Tasks
+            <span className="nav-row-text">Tasks</span>
           </button>
           <div className="section-label">
             <span className="section-label-text">Pages</span>
-            <IconButton icon="plus" label="New page" />
+            <IconButton icon="plus" label="New page" size={14} />
           </div>
-          <div className="row" style={{ paddingLeft: 4 }}>
+          <div className="row">
             <span className="row-toggle">
-              <Icon name="chevron-down" size={12} />
+              <Icon name="chevron-down" size={14} />
             </span>
             <span className="row-icon">
               <Icon name="file-text" size={16} />
             </span>
-            <span className="row-title">Website relaunch</span>
+            <span className="row-title">Projects</span>
           </div>
-          <div className="row" style={{ paddingLeft: 20 }}>
-            <span className="row-spacer" />
-            <span className="row-icon">
-              <Icon name="file-text" size={16} />
-            </span>
-            <span className="row-title">Kickoff notes</span>
-            <span className="row-actions" style={{ display: "flex" }}>
-              <IconButton icon="plus" label="Add sub-page" size={14} />
-              <IconButton icon="more-horizontal" label="More" size={14} />
-            </span>
+          <div className="tree-children">
+            <div className="row active">
+              <span className="row-spacer" />
+              <span className="row-icon">
+                <Icon name="file-text" size={16} />
+              </span>
+              <span className="row-title">Website relaunch</span>
+            </div>
+            <div className="row">
+              <span className="row-spacer" />
+              <span className="row-icon">
+                <Icon name="file-text" size={16} />
+              </span>
+              <span className="row-title">Kickoff meeting</span>
+              <span className="row-actions" style={{ display: "flex" }}>
+                <IconButton icon="plus" label="Add sub-page" size={14} />
+                <IconButton icon="more-horizontal" label="More" size={14} />
+              </span>
+            </div>
           </div>
+          <div className="section-label">
+            <span className="section-label-text">Labels</span>
+          </div>
+          <button className="nav-row label-row">
+            <span className="label-swatch tint-violet" />
+            <span className="nav-row-text">Project</span>
+            <span className="nav-count">4</span>
+          </button>
+          <div className="sidebar-divider" />
+          <button className="nav-row">
+            <Icon name="sliders" size={16} />
+            <span className="nav-row-text">Settings</span>
+            <SyncDot tone="live">Synced</SyncDot>
+          </button>
         </div>
-        <div className="sc-box sc-wide sc-bar">
-          <HeaderBar
-            actions={
-              <>
-                <span className="status">
-                  <span className="dot" style={{ background: "var(--live)" }} />
-                </span>
-                <Button variant="ghost" icon="share-2">
-                  <span className="btn-label">Share</span>
-                </Button>
-                <Button variant="ghost" icon="clock">
-                  <span className="btn-label">History</span>
-                </Button>
-                <IconButton icon="more-horizontal" label="Page menu" />
-              </>
-            }
-          >
-            <span className="crumb-item">
-              <button className="crumb">Website relaunch</button>
-              <span className="crumb-sep">/</span>
+        <div className="sc-tabs">
+          <div className="tab active">
+            <span className="tab-icon">
+              <Icon name="file-text" size={14} />
             </span>
-            <button className="bar-title">
-              <span className="bar-title-text">Kickoff notes</span>
+            <span className="tab-title">Website relaunch</span>
+            <button className="tab-close" aria-label="Close tab">
+              <Icon name="x" size={12} />
             </button>
-          </HeaderBar>
+          </div>
+          <div className="tab">
+            <span className="tab-icon">
+              <Icon name="file-text" size={14} />
+            </span>
+            <span className="tab-title">Weekly plan</span>
+          </div>
         </div>
       </Section>
 
-      <Section title="Tasks" note="Status from the mark and the weight; priority from ink marks.">
+      <Section title="The sheet" note="Toolbar 48 with no line under it: breadcrumb left; sync, presence, icon buttons and Share (the one filled button) right. The title lives in the document.">
+        <div className="sheet sc-sheet">
+          <HeaderBar
+            actions={
+              <>
+                <SyncDot tone="live">Saved</SyncDot>
+                <span className="presence">
+                  <Avatar name="Priya" tint="green" />
+                  <Avatar name="Marco" tint="rose" />
+                </span>
+                <IconButton icon="sparkles" label="Assist" />
+                <IconButton icon="clock" label="History" />
+                <IconButton icon="more-horizontal" label="Page menu" />
+                <Button variant="primary" size="sm" className="bar-share">
+                  Share
+                </Button>
+              </>
+            }
+          >
+            <nav className="crumbs">
+              <span className="crumb-item">
+                <button className="crumb">Projects</button>
+                <span className="crumb-sep">/</span>
+              </span>
+              <span className="crumb-current">Website relaunch</span>
+            </nav>
+          </HeaderBar>
+          <div className="sc-sheet-body">
+            <div className="page-icon-tile">🚩</div>
+            <h1 className="page-title-h">
+              <span className="page-title">Website relaunch</span>
+            </h1>
+            <div className="page-meta">
+              <TintChip tint="violet">Project</TintChip>
+              <TintChip tint="amber">Q4</TintChip>
+              <span className="page-meta-text">Edited 2 hours ago</span>
+              <span className="page-meta-sep">·</span>
+              <span className="page-meta-text">2 linked pages</span>
+            </div>
+            <div className="sc-due">
+              <Checkbox label="First homepage mockups" />
+              <span className="due-chip sc-static">Wed</span>
+              <span className="due-chip tint-rose sc-static">Overdue</span>
+            </div>
+          </div>
+        </div>
+        <nav className="outline sc-static">
+          <span className="outline-title">On this page</span>
+          <button className="outline-item current">Goals</button>
+          <button className="outline-item">This week</button>
+          <button className="outline-item deep">Redirects</button>
+        </nav>
+      </Section>
+
+      <Section title="Tasks" note="Status from the mark and the fill; priority from ink marks.">
         <Row>
           <span className="task-pill status-todo">
             <span className="task-pill-mark"><Icon name="circle" size={14} /></span>To do
@@ -465,8 +575,8 @@ function Gallery() {
         </Row>
       </Section>
 
-      <Section title="Callouts" note="Note takes the accent; tip and important are ink; warning and caution keep their meaning.">
-        <div className="sc-stack">
+      <Section title="Callouts" note="Each kind is a tint: note blue, tip green, warning amber, important violet, caution rose. No border, no left bar.">
+        <div className="sc-stack" style={{ fontFamily: "var(--font-serif)" }}>
           {CALLOUTS.map(([kind, label, text]) => (
             <div key={kind} className={`callout callout-${kind}`}>
               <div className="callout-icon-wrap">
@@ -480,32 +590,17 @@ function Gallery() {
         </div>
       </Section>
 
-      <Section title="Status" note="The one place live, warn and danger appear: sync state.">
+      <Section title="Status" note="Sync state, the history badges, and other people in the room.">
         <Row>
-          {(
-            [
-              ["--live", "Live"],
-              ["--warn", "Syncing"],
-              ["--danger", "Offline"],
-            ] as const
-          ).map(([v, word]) => (
-            <span key={v} className="sc-status">
-              <span className="sc-dot" style={{ background: `var(${v})` }} />
-              {word}
-            </span>
-          ))}
+          <SyncDot tone="live">Saved</SyncDot>
+          <SyncDot tone="warn">Connecting</SyncDot>
+          <SyncDot tone="danger">Reconnecting</SyncDot>
+          <SyncDot tone="idle">Offline</SyncDot>
         </Row>
         <Row>
           <span className="history-badge">auto</span>
           <span className="history-badge manual">manual</span>
           <span className="history-badge restore">restore</span>
-        </Row>
-        <Row>
-          {tokens.presence.map((c, i) => (
-            <span key={c} className="presence-chip" style={{ color: c }}>
-              {["Ada", "Linus", "Grace", "Alan", "Ken"][i]}
-            </span>
-          ))}
         </Row>
       </Section>
     </main>

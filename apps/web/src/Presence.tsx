@@ -1,5 +1,5 @@
 /**
- * Presence chips for the editor topbar.
+ * Presence avatars for the sheet toolbar.
  *
  * The topbar used to show a randomly generated name for the local user at all
  * times, which answered a question nobody asks: knowing you are "Alan 67" to
@@ -14,8 +14,8 @@
  * them to paint remote cursors. It is simply no longer a permanent label.
  */
 import { useEffect, useState } from "react";
-import type { DocConnection } from "@selfnote/core";
-import { Icon } from "./Icon";
+import { tintForColor, type DocConnection } from "@selfnote/core";
+import { Avatar } from "./ui";
 
 interface Peer {
   clientId: number;
@@ -50,12 +50,12 @@ export function PresenceChips({ connection }: { connection: DocConnection }) {
 
   if (peers.length === 0) return null;
 
+  // Overlapping 24px avatars in each peer's tint (their cursor colour is a
+  // tint solid, so the avatar and the cursor match).
   return (
-    <span className="presence">
+    <span className="presence" aria-label={`Also here: ${peers.map((p) => p.name).join(", ")}`}>
       {peers.map((p) => (
-        <span key={p.clientId} className="presence-chip" style={{ color: p.color }}>
-          <Icon name="circle-filled" size={8} /> {p.name}
-        </span>
+        <Avatar key={p.clientId} name={p.name} tint={tintForColor(p.color)} />
       ))}
     </span>
   );
