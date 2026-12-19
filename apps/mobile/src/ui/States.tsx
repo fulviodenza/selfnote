@@ -16,7 +16,7 @@ export function SkeletonRows({ count = 6 }: { count?: number }) {
   return (
     <View style={layout.column} accessibilityLabel="Loading" accessibilityRole="progressbar">
       {Array.from({ length: count }, (_, i) => (
-        <View key={i} style={[styles.row, { borderBottomColor: colors.hairline }]}>
+        <View key={i} style={[styles.row, { borderBottomColor: colors.hairlineSoft }]}>
           <View style={[styles.dot, { backgroundColor: colors.surfaceSunken }]} />
           {/* Varied widths so it reads as a list of names, not a grid. */}
           <View
@@ -49,7 +49,7 @@ export function EmptyState({
   const { colors, type } = useTheme();
   return (
     <View style={styles.center}>
-      <Text style={[type.docTitle, styles.text, { color: colors.inkSoft }]}>{line}</Text>
+      <Text style={[type.emptyLine, styles.text]}>{line}</Text>
       {hint ? <Text style={[type.meta, styles.text]}>{hint}</Text> : null}
       {actionLabel && onAction ? (
         <Button label={actionLabel} onPress={onAction} loading={loading} style={styles.action} />

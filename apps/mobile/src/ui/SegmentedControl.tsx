@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
-import { fonts, radius, sizing, spacing } from "../theme";
+import { fonts, radius, shadow, sizing, spacing } from "../theme";
 import { useTheme } from "../theme-context";
 
 export interface SegmentOption<V extends string> {
@@ -8,10 +8,11 @@ export interface SegmentOption<V extends string> {
 }
 
 /**
- * Pick one of a few options in place (theme, task status, 2D or 3D). A hairline
- * track 48 high; the chosen segment gets the selection wash with accent text,
- * the same as a selected chip. By default the segments share the width; `fit`
- * sizes each to its label instead, for a control that sits beside others.
+ * Pick one of a few options in place (theme, task status, 2D or 3D). An
+ * accent wash track 48 high; the chosen segment is raised (the `raised` fill
+ * with a faint shadow) with ink text at 600, the rest ink soft. By default the
+ * segments share the width; `fit` sizes each to its label instead, for a
+ * control that sits beside others.
  */
 export function SegmentedControl<V extends string>({
   options,
@@ -33,7 +34,7 @@ export function SegmentedControl<V extends string>({
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={accessibilityLabel}
-      style={[styles.track, { borderColor: colors.hairline }, fit && styles.fitTrack, style]}
+      style={[styles.track, { backgroundColor: colors.accentWash }, fit && styles.fitTrack, style]}
     >
       {options.map((o) => {
         const on = o.value === value;
@@ -51,18 +52,15 @@ export function SegmentedControl<V extends string>({
               styles.segment,
               fit ? styles.fitSegment : styles.fillSegment,
               {
-                backgroundColor: on
-                  ? colors.accentWash
-                  : pressed
-                    ? colors.surfaceSunken
-                    : "transparent",
+                backgroundColor: on ? colors.raised : pressed ? colors.hover : "transparent",
               },
+              on && shadow.raised,
             ]}
           >
             <Text
               style={[
                 type.label,
-                { color: on ? colors.accent : colors.inkSoft },
+                { color: on ? colors.ink : colors.inkSoft },
                 on && { fontFamily: fonts.sansSemiBold },
               ]}
               numberOfLines={1}
@@ -76,7 +74,7 @@ export function SegmentedControl<V extends string>({
   );
 }
 
-const SEGMENT_H = sizing.minTarget - 2 * spacing.xs - 2; // 48 overall with the padding and border
+const SEGMENT_H = sizing.minTarget - 2 * spacing.xs; // 48 overall with the padding
 const SEGMENT_SLOP = (sizing.minTarget - SEGMENT_H) / 2;
 
 const styles = StyleSheet.create({
@@ -85,15 +83,14 @@ const styles = StyleSheet.create({
     minHeight: sizing.minTarget,
     padding: spacing.xs,
     gap: spacing.xs,
-    borderWidth: 1,
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
   },
   fitTrack: { alignSelf: "flex-start" },
   segment: {
     minHeight: SEGMENT_H,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: spacing.xs,
+    borderRadius: radius.sm,
   },
   fillSegment: { flex: 1 },
   fitSegment: { paddingHorizontal: spacing.md, minWidth: sizing.minTarget },

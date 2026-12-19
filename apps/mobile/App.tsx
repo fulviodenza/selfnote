@@ -22,10 +22,17 @@ import {
   computeMove,
   createDocConnection,
   descendantIds,
+  labelTint,
   type ConnectionStatus,
 } from "@selfnote/core";
 import { sqlitePersistence, loadCachedState, wipeLocalCache } from "./src/persistence/sqlite";
-import { WebViewEditor, type EditorUser, type EditorHandle } from "./src/editor/WebViewEditor";
+import {
+  WebViewEditor,
+  type EditorUser,
+  type EditorHandle,
+  type PageAction,
+  type PageHead,
+} from "./src/editor/WebViewEditor";
 import { BacklinksPanel } from "./src/editor/BacklinksPanel";
 import { GraphView } from "./src/editor/GraphView";
 import { AssistDrawer } from "./src/editor/AssistDrawer";
@@ -58,7 +65,7 @@ import {
   defaults,
   type ServerSettings,
 } from "./src/settings";
-import { colors as lightPalette, fonts, hitSlop, layout, sizing, spacing } from "./src/theme";
+import { colors as lightPalette, fonts, layout, radius, sizing, spacing } from "./src/theme";
 import type { Palette, TypeRoles } from "./src/theme";
 import {
   Button,
@@ -73,6 +80,7 @@ import {
   Row,
   Screen,
   ScreenHeader,
+  SearchField,
   SegmentedControl,
   Sheet,
   SheetItem,
@@ -88,8 +96,9 @@ import {
 import { ThemeProvider, useTheme, type ThemeMode } from "./src/theme-context";
 import { useAndroidBack } from "./src/hooks/useAndroidBack";
 import { useKeyboardVisible } from "./src/hooks/useKeyboardVisible";
-import { MakeTaskButton, TaskControls } from "./src/screens/TaskControls";
-import { BulkLabelButton, LabelRow } from "./src/components/LabelRow";
+import { TaskControls } from "./src/screens/TaskControls";
+import { BulkLabelButton, PageLabels } from "./src/components/LabelRow";
+import { PRIORITY_LABEL, STATUS_LABEL, dueLabel, groupFor } from "./src/tasks";
 import { PresenceChips } from "./src/components/PresenceChips";
 import { ShowcaseScreen } from "./src/screens/ShowcaseScreen";
 import { APP_FONTS } from "./src/fonts";
@@ -105,15 +114,16 @@ import { readTour, startTour, type Tour } from "./src/tour";
 const COLLAPSED_KEY = "selfnote.collapsed";
 const TABS_KEY = "selfnote.tabs";
 /*
- * Labels are hidden until asked for: the chips are the one thing in the UI
- * that is not ink on paper, and most pages do not need them in view. Per
- * device, like the theme and the collapsed folders.
+ * Labels are hidden until asked for (the Pages "more" sheet): the filter row
+ * and the chips in the page head. Per device, like the theme and the
+ * collapsed folders.
  */
 const LABELS_KEY = "selfnote.labelsShown";
 
 const USER: EditorUser = {
   name: `Mobile ${Math.floor(Math.random() * 90 + 10)}`,
-  color: lightPalette.accent, // awareness cursor color — a fixed brand hue is fine
+  // The awareness cursor colour: the first presence tint (tokens.json "presence").
+  color: lightPalette.violetSolid,
 };
 
 type Phase = "booting" | "onboarding" | "auth" | "app";
@@ -494,8 +504,11 @@ function AppInner() {
     );
   }
 
+  // The editor is all sheet, so its screen (and the status bar area) is the
+  // surface; the tab bar is on the surface too, down into the bottom inset.
+  const editorShown = phase === "app" && !!openDoc && !showSettings && !showTabs;
   return (
-    <Screen>
+    <Screen surface={editorShown} bottomColor={tabBarShown ? colors.surface : undefined}>
       <StatusBar style={isDark ? "light" : "dark"} />
       {phase === "booting" && (
         <View style={styles.center}>
@@ -534,6 +547,9 @@ function AppInner() {
             <EditorScreen
               key={openDoc.id}
               doc={openDoc}
+              parentTitle={
+                openDoc.parent_id ? docsById.get(openDoc.parent_id)?.title || "Untitled" : null
+              }
               labelsShown={labelsShown}
               tabCount={tabs.length}
               onShowTabs={() => setShowTabs(true)}
@@ -587,7 +603,7 @@ function AppInner() {
         </View>
       )}
 
-      {/* Above the bottom safe area: Screen pads it and paints it paper. */}
+      {/* Above the bottom safe area, which Screen paints surface to match. */}
       {tabBarShown ? <TabBar items={TABS} current={tab} onSelect={setTab} /> : null}
 
       {/*
@@ -784,6 +800,13 @@ interface TreeRow {
   doc: Document;
   depth: number;
   hasChildren: boolean;
+  /** Direct children, shown on a parent's row. */
+  childCount: number;
+  /**
+   * Keep a chevron slot (a spacer on a leaf) so names line up: on every top
+   * level row, and on a nested row when one of its siblings has children.
+   */
+  slot: boolean;
 }
 
 /**
@@ -822,9 +845,17 @@ function flattenTree(docs: Document[], collapsed: Set<string>): TreeRow[] {
   }
   const rows: TreeRow[] = [];
   const walk = (parentId: string | null, depth: number) => {
-    for (const d of childrenOf.get(parentId) ?? []) {
+    const sibs = childrenOf.get(parentId) ?? [];
+    const anyParent = sibs.some((d) => (childrenOf.get(d.id) ?? []).length > 0);
+    for (const d of sibs) {
       const kids = childrenOf.get(d.id) ?? [];
-      rows.push({ doc: d, depth, hasChildren: kids.length > 0 });
+      rows.push({
+        doc: d,
+        depth,
+        hasChildren: kids.length > 0,
+        childCount: kids.length,
+        slot: depth === 0 || anyParent,
+      });
       if (!collapsed.has(d.id)) walk(d.id, depth + 1);
     }
   };
@@ -1193,7 +1224,7 @@ function DocListScreen({
     return docs
       .filter((d) => !filterLabel || (docLabelIds.get(d.id) ?? []).includes(filterLabel))
       .filter((d) => !q || (d.title || "untitled").toLowerCase().includes(q))
-      .map((doc) => ({ doc, depth: 0, hasChildren: false }));
+      .map((doc) => ({ doc, depth: 0, hasChildren: false, childCount: 0, slot: false }));
   }, [docs, filterLabel, q, docLabelIds, collapsed]);
   const hasServerHits =
     !!q && !!serverHits && (serverHits.labels.length > 0 || serverHits.texts.length > 0);
@@ -1204,12 +1235,9 @@ function DocListScreen({
         title="Pages"
         actions={
           <>
-            {/* A switch, not a place: the active glyph is its only state. */}
-            <IconButton
-              icon="tag"
-              label={labelsShown ? "Hide labels" : "Show labels"}
-              active={labelsShown}
-              onPress={onToggleLabels}
+            <StatusDot
+              state={docs === null && !error ? "connecting" : error ? "offline" : "connected"}
+              connectedWord="Synced"
             />
             <IconButton
               icon="more-horizontal"
@@ -1222,7 +1250,7 @@ function DocListScreen({
 
       {docs && docs.length > 0 ? (
         <View style={styles.searchWrap}>
-          <Input value={query} onChangeText={setQuery} placeholder="Search pages" autoCorrect={false} />
+          <SearchField value={query} onChangeText={setQuery} placeholder="Search pages" />
         </View>
       ) : null}
 
@@ -1233,7 +1261,8 @@ function DocListScreen({
       ) : null}
 
       {/* An active filter keeps the row in view even with labels switched off,
-          so a filtered list is never a mystery. */}
+          so a filtered list is never a mystery. "All" is the ink chip until a
+          label is chosen; each label is in its tint (labelTint in core). */}
       {(labelsShown || filterLabel) && usedLabels.length > 0 ? (
         <ScrollView
           horizontal
@@ -1241,12 +1270,19 @@ function DocListScreen({
           style={styles.labelFilterRow}
           contentContainerStyle={styles.labelFilterContent}
         >
+          <Chip
+            label="All"
+            selected={!filterLabel}
+            onPress={() => setFilterLabel(null)}
+            accessibilityLabel="All pages"
+          />
           {usedLabels.map((l) => {
             const on = filterLabel === l.id;
             return (
               <Chip
                 key={l.id}
                 label={l.name}
+                tint={labelTint(l)}
                 selected={on}
                 onPress={() => setFilterLabel((cur) => (cur === l.id ? null : l.id))}
                 accessibilityLabel={`Filter by label ${l.name}`}
@@ -1256,8 +1292,9 @@ function DocListScreen({
         </ScrollView>
       ) : null}
 
-      {/* The page plane starts here, below the desk's header and controls. */}
-      <View style={styles.page}>
+      {/* The list is a sheet on the desk: surface, top corners 22, a hairline
+          ring, running down behind the tab bar. */}
+      <View style={styles.listSheet}>
       {error && docs && docs.length > 0 ? <Text style={[styles.error, styles.pad]}>{error}</Text> : null}
 
       {docs === null ? (
@@ -1306,7 +1343,7 @@ function DocListScreen({
                       >
                         <View style={styles.rowInner}>
                           <Feather name="tag" size={20} color={colors.inkSoft} />
-                          <Text style={[type.docTitle, styles.flex]} numberOfLines={1}>
+                          <Text style={[type.rowTitle, styles.flex]} numberOfLines={1}>
                             {l.name}
                           </Text>
                           <Text style={styles.searchHint}>filter pages</Text>
@@ -1327,7 +1364,7 @@ function DocListScreen({
                           accessibilityLabel={t.title || "Untitled"}
                         >
                           <View style={styles.flex}>
-                            <Text style={type.docTitle} numberOfLines={1}>
+                            <Text style={type.rowTitle} numberOfLines={1}>
                               {t.title || "Untitled"}
                             </Text>
                             <Text style={styles.searchSnippet} numberOfLines={2}>
@@ -1351,60 +1388,13 @@ function DocListScreen({
             ) : null
           }
           renderItem={({ item }) => (
-            <Row
-              indent={item.depth * spacing.xxl}
-              /*
-               * A page with children is a container, and a tap on one almost
-               * always means "show me what is inside" rather than "open this
-               * mostly empty container note". Container rows therefore toggle,
-               * and the trailing button opens the page. Leaf rows still open on
-               * tap. Search and label-filter rows are built with
-               * hasChildren: false, so those flat lists need no special case.
-               */
-              onPress={() =>
-                item.hasChildren ? toggleCollapse(item.doc.id) : onOpen(item.doc)
-              }
+            <PageRow
+              row={item}
+              collapsed={collapsed.has(item.doc.id)}
+              onToggle={() => toggleCollapse(item.doc.id)}
+              onOpen={() => onOpen(item.doc)}
               onLongPress={() => setActionsDoc(item.doc)}
-              accessibilityLabel={item.doc.title || "Untitled"}
-              trailing={
-                // "Add subpage" already lives in the long-press sheet, so the
-                // trailing slot means exactly one thing: open this page. It is
-                // present precisely where a tap does not open it.
-                item.hasChildren ? (
-                  <IconButton
-                    icon="arrow-right"
-                    label={`Open ${item.doc.title || "Untitled"}`}
-                    onPress={() => onOpen(item.doc)}
-                  />
-                ) : null
-              }
-            >
-              <View style={styles.rowInner}>
-                {/* The chevron slot is kept on leaves too, so names line up. */}
-                {item.hasChildren ? (
-                  <Pressable
-                    onPress={() => toggleCollapse(item.doc.id)}
-                    hitSlop={hitSlop(CHEVRON_SLOT)}
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: !collapsed.has(item.doc.id) }}
-                    accessibilityLabel={collapsed.has(item.doc.id) ? "Expand" : "Collapse"}
-                    style={styles.chevron}
-                  >
-                    <Feather
-                      name={collapsed.has(item.doc.id) ? "chevron-right" : "chevron-down"}
-                      size={16}
-                      color={colors.inkSoft}
-                    />
-                  </Pressable>
-                ) : (
-                  <View style={styles.chevron} />
-                )}
-                <PageIcon icon={item.doc.icon} />
-                <Text style={[type.docTitle, styles.flex]} numberOfLines={1}>
-                  {item.doc.title || "Untitled"}
-                </Text>
-              </View>
-            </Row>
+            />
           )}
         />
       )}
@@ -1424,6 +1414,17 @@ function DocListScreen({
 
       {treeMenuOpen ? (
         <Sheet title="Pages" onClose={() => setTreeMenuOpen(false)} list>
+          <SheetItem
+            icon="tag"
+            label="Show labels"
+            selected={labelsShown}
+            accessibilityLabel={labelsShown ? "Hide labels" : "Show labels"}
+            onPress={() => {
+              setTreeMenuOpen(false);
+              onToggleLabels();
+            }}
+          />
+          <SheetSeparator />
           <SheetItem
             icon="chevrons-down"
             label="Expand all"
@@ -1505,8 +1506,12 @@ function DocListScreen({
   );
 }
 
-/** The width of the chevron slot at the start of every page row. */
-const CHEVRON_SLOT = 24;
+/** The width of the chevron slot at the start of a page row. */
+const CHEVRON_SLOT = 18;
+/** How far each level of the tree steps in: the guide's margin, line and padding. */
+const TREE_INDENT = 30;
+/** Where a level's guide line sits, from the row's left edge: under the parent's chevron. */
+const GUIDE_X = 20;
 
 /** A page's own icon (an emoji) at 20, or the file glyph when it has none. */
 function PageIcon({ icon }: { icon: string | null }) {
@@ -1516,15 +1521,109 @@ function PageIcon({ icon }: { icon: string | null }) {
       {icon ? (
         <Text style={pageIconStyles.emoji}>{icon}</Text>
       ) : (
-        <Feather name="file-text" size={20} color={colors.inkSoft} />
+        <Feather name="file-text" size={20} color={colors.inkFaint} />
       )}
     </View>
   );
 }
 
 const pageIconStyles = StyleSheet.create({
-  slot: { width: 24, alignItems: "center", justifyContent: "center" },
+  slot: { width: 22, alignItems: "center", justifyContent: "center" },
   emoji: { fontSize: 18, lineHeight: 24 },
+});
+
+/**
+ * One page in the Pages sheet (DESIGN.md, Pages): 52 high, radius 12, a
+ * chevron 18 (a spacer where its siblings have one), the icon 20 and the name
+ * in Inter 16 / 500. Nested rows step in by 30 with a 1px hairline guide per
+ * level under the parent's chevron. A parent shows its child count on the
+ * right.
+ *
+ * A page with children is a container, and a tap on one almost always means
+ * "show me what is inside" rather than "open this mostly empty container
+ * note". Container rows therefore toggle, and a trailing button opens the
+ * page; leaf rows open on tap. Search and label-filter rows are flat leaves.
+ */
+function PageRow({
+  row,
+  collapsed,
+  onToggle,
+  onOpen,
+  onLongPress,
+}: {
+  row: TreeRow;
+  collapsed: boolean;
+  onToggle: () => void;
+  onOpen: () => void;
+  onLongPress: () => void;
+}) {
+  const { colors, type } = useTheme();
+  const title = row.doc.title || "Untitled";
+  return (
+    <View style={pageRowStyles.wrap}>
+      {Array.from({ length: row.depth }, (_, k) => (
+        <View
+          key={k}
+          style={[pageRowStyles.guide, { left: GUIDE_X + k * TREE_INDENT, backgroundColor: colors.hairline }]}
+        />
+      ))}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          row.hasChildren
+            ? `${title}, ${row.childCount} ${row.childCount === 1 ? "page" : "pages"}`
+            : title
+        }
+        accessibilityState={row.hasChildren ? { expanded: !collapsed } : undefined}
+        accessibilityHint={row.hasChildren ? (collapsed ? "Shows its pages" : "Hides its pages") : undefined}
+        onPress={row.hasChildren ? onToggle : onOpen}
+        onLongPress={onLongPress}
+        style={({ pressed }) => [
+          pageRowStyles.row,
+          { marginLeft: row.depth * TREE_INDENT },
+          pressed && { backgroundColor: colors.hover },
+        ]}
+      >
+        {row.hasChildren ? (
+          <View style={pageRowStyles.chevron}>
+            <Feather
+              name={collapsed ? "chevron-right" : "chevron-down"}
+              size={18}
+              color={colors.inkFaint}
+            />
+          </View>
+        ) : row.slot ? (
+          <View style={pageRowStyles.chevron} />
+        ) : null}
+        <PageIcon icon={row.doc.icon} />
+        <Text style={[type.rowTitle, pageRowStyles.name]} numberOfLines={1}>
+          {title}
+        </Text>
+        {row.hasChildren ? <Text style={[type.meta, pageRowStyles.count]}>{row.childCount}</Text> : null}
+      </Pressable>
+      {row.hasChildren ? (
+        <IconButton icon="arrow-right" label={`Open ${title}`} onPress={onOpen} style={pageRowStyles.open} />
+      ) : null}
+    </View>
+  );
+}
+
+const pageRowStyles = StyleSheet.create({
+  wrap: { flexDirection: "row", alignItems: "center" },
+  guide: { position: "absolute", top: 0, bottom: 0, width: 1 },
+  row: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    height: sizing.row,
+    paddingHorizontal: spacing.md,
+    borderRadius: 12,
+  },
+  chevron: { width: CHEVRON_SLOT, alignItems: "center", justifyContent: "center" },
+  name: { flex: 1 },
+  count: { fontSize: 14 },
+  open: { marginLeft: -spacing.xs },
 });
 
 function RenameSheet({
@@ -1557,6 +1656,7 @@ function RenameSheet({
 
 function EditorScreen({
   doc,
+  parentTitle,
   labelsShown,
   tabCount,
   onShowTabs,
@@ -1565,7 +1665,9 @@ function EditorScreen({
   onRenamed,
 }: {
   doc: Document;
-  /** Label chips in view above the editor; see the list header's toggle. */
+  /** The parent page's name for the bar, or null for a top-level page. */
+  parentTitle: string | null;
+  /** Label chips in the page head; see the Pages "more" sheet's toggle. */
   labelsShown: boolean;
   /** Open pages, shown on the topbar's tab-count button. */
   tabCount: number;
@@ -1609,7 +1711,7 @@ function EditorScreen({
     return (
       <View style={styles.flex}>
         <EditorTopbar
-          title={doc.title}
+          parentTitle={parentTitle}
           tabCount={tabCount}
           onShowTabs={onShowTabs}
           onBack={onBack}
@@ -1625,7 +1727,7 @@ function EditorScreen({
     return (
       <View style={styles.flex}>
         <EditorTopbar
-          title={doc.title}
+          parentTitle={parentTitle}
           tabCount={tabCount}
           onShowTabs={onShowTabs}
           onBack={onBack}
@@ -1642,6 +1744,7 @@ function EditorScreen({
       doc={doc}
       token={token}
       canWrite={mode === "rw"}
+      parentTitle={parentTitle}
       labelsShown={labelsShown}
       tabCount={tabCount}
       onShowTabs={onShowTabs}
@@ -1656,6 +1759,7 @@ function ConnectedEditor({
   doc,
   token,
   canWrite,
+  parentTitle,
   labelsShown,
   tabCount,
   onShowTabs,
@@ -1666,6 +1770,7 @@ function ConnectedEditor({
   doc: Document;
   token: string;
   canWrite: boolean;
+  parentTitle: string | null;
   labelsShown: boolean;
   tabCount: number;
   onShowTabs: () => void;
@@ -1747,18 +1852,6 @@ function ConnectedEditor({
   const editorRef = useRef<EditorHandle>(null);
   const toast = useToast();
 
-  // Rename from the topbar title.
-  const [showRename, setShowRename] = useState(false);
-  const renameTo = async (title: string) => {
-    const next = title.trim() || "Untitled";
-    if (next === doc.title) return;
-    try {
-      await api.updateDocument(doc.id, { title: next });
-      onRenamed(doc.id, next);
-    } catch (e) {
-      toast(friendly(e));
-    }
-  };
 
   /*
    * Name an "Untitled" page from its first heading, as the web editor does.
@@ -1782,7 +1875,7 @@ function ConnectedEditor({
         .then(() => {
           if (titlePending.current === null) onRenamed(doc.id, text);
         })
-        .catch(() => undefined)
+        .catch((e: unknown) => toast(friendly(e)))
         .finally(() => {
           titleInFlight.current = false;
           const next = titlePending.current;
@@ -1790,10 +1883,25 @@ function ConnectedEditor({
           if (next !== null) sendTitle(next);
         });
     },
-    [doc.id, onRenamed],
+    [doc.id, onRenamed, toast],
   );
   const docTitle = useRef(doc.title);
   docTitle.current = doc.title;
+  /*
+   * The title in the page head was edited: rename the page with the same
+   * call as a rename from the list, one request at a time (sendTitle). A
+   * title typed by hand ends the naming from the first heading.
+   */
+  const renameFromTitle = useCallback(
+    (text: string) => {
+      if (!canWrite) return;
+      const next = text.trim() || "Untitled";
+      autoName.current = null;
+      if (titleInFlight.current) titlePending.current = next;
+      else if (next !== docTitle.current) sendTitle(next);
+    },
+    [canWrite, sendTitle],
+  );
   const autoTitle = useCallback(
     (text: string) => {
       const current = docTitle.current;
@@ -1896,6 +2004,47 @@ function ConnectedEditor({
 
   const offline = status === "disconnected" || status === "offline";
 
+  /*
+   * The page head (icon, title, meta row) is drawn in the editor document so
+   * it scrolls with it; this is what it shows. Its chips open the label and
+   * task sheets here.
+   */
+  const [pageLabels, setPageLabels] = useState<Label[]>([]);
+  const [showLabels, setShowLabels] = useState(false);
+  const [showTask, setShowTask] = useState(false);
+  const [makingTask, setMakingTask] = useState(false);
+  const makeTask = async () => {
+    if (makingTask) return;
+    setMakingTask(true);
+    try {
+      setTask(await api.setTask(doc.id, {}));
+    } catch (e) {
+      toast(e instanceof Error ? e.message.slice(0, 160) : String(e));
+    } finally {
+      setMakingTask(false);
+    }
+  };
+  const page = useMemo<PageHead>(
+    () => ({
+      title: doc.title,
+      icon: doc.icon,
+      canRename: canWrite,
+      labels: labelsShown
+        ? pageLabels.map((l) => ({ name: l.name, tint: labelTint(l) }))
+        : [],
+      addLabel: labelsShown && canWrite,
+      task: task ? taskChips(task) : [],
+      // `undefined` = the lookup is still in flight, so neither is shown yet.
+      makeTask: task === null && canWrite ? (makingTask ? "busy" : "idle") : null,
+    }),
+    [doc.title, doc.icon, canWrite, labelsShown, pageLabels, task, makingTask],
+  );
+  const onPageAction = (action: PageAction) => {
+    if (action === "labels") setShowLabels(true);
+    else if (action === "task") setShowTask(true);
+    else void makeTask();
+  };
+
   // Android back closes overlays top-down (mirroring their visual stacking);
   // with nothing open it falls through to the root handler, which pops back
   // to the document list.
@@ -1924,6 +2073,10 @@ function ConnectedEditor({
         setShowPageMenu(false);
         return true;
       }
+      if (showTask) {
+        setShowTask(false);
+        return true;
+      }
       if (showActions) {
         setShowActions(false);
         return true;
@@ -1933,19 +2086,19 @@ function ConnectedEditor({
         return true;
       }
       return false;
-    }, [previewCheckpoint, showHistory, reviewing, showShares, showPageMenu, showActions, showAssist, refreshProposals]),
+    }, [previewCheckpoint, showHistory, reviewing, showShares, showPageMenu, showTask, showActions, showAssist, refreshProposals]),
   );
 
   return (
     <View style={[styles.flex, { backgroundColor: colors.surface }]}>
       <EditorTopbar
-        title={doc.title}
-        onTitlePress={canWrite ? () => setShowRename(true) : undefined}
+        parentTitle={parentTitle}
         presence={<PresenceChips connection={connection} />}
         tabCount={tabCount}
         onShowTabs={onShowTabs}
         onBack={onBack}
         status={status}
+        onShare={() => setShowShares(true)}
         onMenu={() => setShowPageMenu(true)}
       />
       {offline ? (
@@ -1967,39 +2120,16 @@ function ConnectedEditor({
           <Text style={styles.proposalAction}>Review</Text>
         </Pressable>
       ) : null}
-      <LabelRow
+      <PageLabels
         docId={doc.id}
         workspaceId={doc.workspace_id}
-        shown={labelsShown}
         aiAvailable={ai?.available ?? false}
         getText={() => editorRef.current?.getText() ?? Promise.resolve("")}
-        /*
-          Promoting a page is page metadata, so it belongs with the labels
-          rather than in a row of its own: that row's entire content, for every
-          page that is not a task, was this one button. `undefined` means the
-          lookup is still in flight, so neither is shown yet.
-        */
-        trailing={
-          task === null ? (
-            <MakeTaskButton
-              docId={doc.id}
-              onChange={setTask}
-              onError={(m) => m && toast(m)}
-            />
-          ) : null
-        }
+        open={showLabels}
+        onClose={() => setShowLabels(false)}
+        onLabels={setPageLabels}
         onError={(m) => toast(m)}
       />
-      {task ? (
-        <View style={styles.taskControls}>
-          <TaskControls
-            docId={doc.id}
-            task={task}
-            onChange={setTask}
-            onError={(m) => m && toast(m)}
-          />
-        </View>
-      ) : null}
       <WebViewEditor
         ref={editorRef}
         connection={connection}
@@ -2012,6 +2142,9 @@ function ConnectedEditor({
         onNavigateToDoc={onNavigateToDoc}
         onLinksChanged={() => setLinksVersion((v) => v + 1)}
         onFirstHeading={autoTitle}
+        page={page}
+        onTitleChange={renameFromTitle}
+        onPageAction={onPageAction}
         onError={(m) => toast(m)}
         onCopyMarkdown={(md) => {
           Clipboard.setStringAsync(md)
@@ -2053,15 +2186,19 @@ function ConnectedEditor({
           onClose={() => setShowAssist(false)}
         />
       ) : null}
-      {showRename ? (
-        <RenameSheet
-          doc={doc}
-          onClose={() => setShowRename(false)}
-          onSave={(_d, title) => {
-            setShowRename(false);
-            void renameTo(title);
-          }}
-        />
+      {showTask && task ? (
+        <Sheet title="Task" onClose={() => setShowTask(false)}>
+          <TaskControls
+            docId={doc.id}
+            task={task}
+            onChange={(t) => {
+              setTask(t);
+              // Removing the task leaves nothing for this sheet to show.
+              if (!t) setShowTask(false);
+            }}
+            onError={(m) => m && toast(m)}
+          />
+        </Sheet>
       ) : null}
       {showPageMenu ? (
         <Sheet title="Page" onClose={() => setShowPageMenu(false)} list>
@@ -2212,36 +2349,63 @@ function ConnectedEditor({
   );
 }
 
+/**
+ * The chips a task page shows in its page head: status, then priority when
+ * it has one, then the due date (rose when it is past due).
+ */
+function taskChips(task: Task): PageHead["task"] {
+  const chips: PageHead["task"] = [
+    { text: STATUS_LABEL[task.status], label: `Task status: ${STATUS_LABEL[task.status]}, edit task` },
+  ];
+  if (task.priority !== "none") {
+    chips.push({
+      text: PRIORITY_LABEL[task.priority],
+      label: `Priority: ${PRIORITY_LABEL[task.priority]}, edit task`,
+    });
+  }
+  if (task.due_at) {
+    const overdue = groupFor(task) === "overdue";
+    const due = dueLabel(task);
+    chips.push({
+      text: overdue ? `Overdue · ${due}` : due,
+      tint: overdue ? "rose" : undefined,
+      label: `${overdue ? "Overdue, due" : "Due"} ${due}, edit task`,
+    });
+  }
+  return chips;
+}
+
 /*
- * Note topbar: back, title, tab count, overflow.
+ * The editor's bar, on the sheet (docs/DESIGN.md, Editor): back, the parent
+ * page's name in ink soft, then presence, the sync state, Share as the one
+ * small ink pill, the open-tab count and the page menu. The page's own title
+ * is not here: it is the first thing in the document.
  *
  * Every page action used to sit here as its own icon. On a phone that was seven
- * controls competing with the title: the title was squeezed to nothing and the
- * last icon was clipped off the right edge, so AI Assist could not be tapped at
- * all. They live in the overflow sheet now, which also gives each one a label
- * instead of a bare glyph. The tab count stays out, immediately left of the
- * overflow, because it is a state readout as much as a button.
+ * controls competing with the title, and the last was clipped off the right
+ * edge. They live in the page menu, each with a label instead of a bare glyph.
  */
 function EditorTopbar({
-  title,
-  onTitlePress,
+  parentTitle,
   presence,
   tabCount,
   onShowTabs,
   onBack,
   status,
+  onShare,
   onMenu,
 }: {
-  title: string;
-  /** Tap the title to rename the page. Omitted where the page is read-only. */
-  onTitlePress?: () => void;
+  /** The parent page's name, or null for a top-level page ("Pages"). */
+  parentTitle: string | null;
   /** Other editors in the room; absent when alone. See PresenceChips. */
   presence?: ReactNode;
-  /** Open pages. Omitted by the history-preview topbar, which has no tabs. */
+  /** Open pages. Omitted where there are no tabs. */
   tabCount?: number;
   onShowTabs?: () => void;
   onBack: () => void;
   status?: ConnectionStatus;
+  /** Opens the share links sheet. Omitted while the page is loading. */
+  onShare?: () => void;
   /** Opens the page-actions sheet. Omitted where there are no page actions. */
   onMenu?: () => void;
 }) {
@@ -2249,28 +2413,28 @@ function EditorTopbar({
   const styles = useMemo(() => makeStyles(colors, type), [colors, type]);
   return (
     <View style={styles.topbar}>
-      <IconButton icon="chevron-left" label="Back" onPress={onBack} />
-      {onTitlePress ? (
-        <Pressable
-          style={styles.flex}
-          onPress={onTitlePress}
-          accessibilityRole="button"
-          accessibilityLabel={`Rename ${title || "Untitled"}`}
-          hitSlop={{ top: 10, bottom: 10 }}
-        >
-          <Text style={type.docTitle} numberOfLines={1}>
-            {title || "Untitled"}
-          </Text>
-        </Pressable>
-      ) : (
-        <Text style={[type.docTitle, styles.flex]} numberOfLines={1}>
-          {title || "Untitled"}
-        </Text>
-      )}
+      <IconButton icon="arrow-left" label={`Back to ${parentTitle ?? "Pages"}`} onPress={onBack} />
+      <Text style={styles.topbarParent} numberOfLines={1}>
+        {parentTitle ?? "Pages"}
+      </Text>
       {presence}
       {status ? <StatusDot state={status} /> : null}
+      {onShare ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Share"
+          onPress={onShare}
+          hitSlop={{ top: 7, bottom: 7 }}
+          style={({ pressed }) => [
+            styles.sharePill,
+            { backgroundColor: pressed ? colors.accentPressed : colors.accent },
+          ]}
+        >
+          <Text style={styles.sharePillText}>Share</Text>
+        </Pressable>
+      ) : null}
       {onShowTabs && tabCount ? <TabCountButton count={tabCount} onPress={onShowTabs} /> : null}
-      {onMenu ? <IconButton icon="more-vertical" label="Page actions" onPress={onMenu} /> : null}
+      {onMenu ? <IconButton icon="more-horizontal" label="Page actions" onPress={onMenu} /> : null}
     </View>
   );
 }
@@ -2349,9 +2513,9 @@ function SettingsScreen({
 
   return (
     <View style={styles.flex}>
-      <View style={styles.topbar}>
-        <IconButton icon="chevron-left" label="Back" onPress={onClose} />
-        <Text style={[type.docTitle, styles.flex]} numberOfLines={1}>
+      <View style={styles.pushedBar}>
+        <IconButton icon="arrow-left" label="Back" onPress={onClose} />
+        <Text style={[type.barTitle, styles.flex]} numberOfLines={1} accessibilityRole="header">
           Settings
         </Text>
       </View>
@@ -2460,47 +2624,80 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
     marginBottom: spacing.xs,
   },
   serverNote: { marginTop: spacing.lg, textAlign: "center" },
+  // A pushed screen's bar. In the editor it is on the sheet with no line
+  // under it; the page head below is what separates it from the document.
   topbar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
+    gap: spacing.xs,
     minHeight: sizing.bar,
-    paddingHorizontal: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
+    paddingHorizontal: spacing.sm,
+    backgroundColor: colors.surface,
+  },
+  // A pushed screen's bar on the desk (Settings): back and a serif title.
+  pushedBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: sizing.bar,
+    paddingHorizontal: spacing.sm,
     backgroundColor: colors.paper,
   },
-  // The page plane of a list screen: below a hairline, on surface.
+  topbarParent: { ...type.body, fontSize: 15, color: colors.inkSoft, flex: 1, marginLeft: -2 },
+  sharePill: {
+    height: 34,
+    paddingHorizontal: 14,
+    marginHorizontal: spacing.xs,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sharePillText: { fontFamily: fonts.sansMedium, fontSize: 14, color: colors.onAccent },
+  // The sheet of a list screen: the content on surface, below the desk.
   page: {
     flex: 1,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
-    borderTopColor: colors.hairline,
+    borderTopColor: colors.hairlineSoft,
   },
-  searchWrap: { ...layout.column, paddingHorizontal: spacing.gutter, paddingBottom: spacing.md },
+  // The Pages list as a sheet on the desk: top corners 22 and a hairline ring
+  // (no bottom edge: it runs on behind the tab bar).
+  listSheet: {
+    flex: 1,
+    marginTop: spacing.sm,
+    paddingTop: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: colors.hairline,
+    overflow: "hidden",
+  },
+  searchWrap: { ...layout.column, paddingHorizontal: spacing.gutter, paddingTop: spacing.sm, paddingBottom: spacing.sm },
   settingsBody: { ...layout.column, paddingBottom: spacing.huge },
   rowInner: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   // flexShrink: 0 — when the page list below grows (e.g. expanding a subtree),
   // the flex column would otherwise compress this row and clip the chips.
   labelFilterRow: { ...layout.column, flexGrow: 0, flexShrink: 0 },
   labelFilterContent: {
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.xs,
+    gap: spacing.sm,
+    paddingHorizontal: spacing.gutter,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.sm,
     alignItems: "center",
   },
   searchSection: {
+    ...type.label,
     fontSize: 13,
-    fontWeight: "600",
-    color: colors.inkSoft,
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
+    paddingTop: spacing.lg,
     paddingBottom: spacing.xs,
   },
-  searchHint: { fontSize: 13, color: colors.inkSoft },
-  searchSnippet: { fontSize: 13, color: colors.inkSoft, marginTop: 2 },
-  searchMark: { color: colors.ink, fontWeight: "600" },
-  chevron: { width: CHEVRON_SLOT, height: CHEVRON_SLOT, alignItems: "center", justifyContent: "center" },
+  searchHint: { ...type.meta },
+  searchSnippet: { ...type.meta, marginTop: 2 },
+  searchMark: { backgroundColor: colors.marker, color: colors.markerInk },
   // Bounded so a large workspace's picker cannot push the sheet off-screen.
   // It bleeds like the sheet's own scroller so its SheetItems are not clipped.
   movePicker: { maxHeight: 360, marginHorizontal: -spacing.md },
@@ -2536,12 +2733,5 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
   },
   proposalText: { ...type.meta, color: colors.ink, flexShrink: 1, fontFamily: fonts.sansSemiBold },
   proposalAction: { ...type.button, color: colors.accent },
-  fab: { position: "absolute", right: spacing.lg, bottom: spacing.lg },
-  taskControls: {
-    paddingHorizontal: spacing.gutter,
-    paddingTop: spacing.md,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.hairline,
-  },
+  fab: { position: "absolute", right: spacing.gutter, bottom: spacing.lg },
 });

@@ -77,7 +77,7 @@ export function SheetItem({
         {...a11y}
         style={({ pressed }) => [
           styles.item,
-          { backgroundColor: pressed ? colors.surfaceSunken : "transparent" },
+          { backgroundColor: pressed ? colors.hover : "transparent" },
         ]}
       >
         {main}
@@ -95,7 +95,7 @@ export function SheetItem({
         {...a11y}
         style={({ pressed }) => [
           styles.main,
-          { backgroundColor: pressed ? colors.surfaceSunken : "transparent" },
+          { backgroundColor: pressed ? colors.hover : "transparent" },
         ]}
       >
         {main}
@@ -108,7 +108,7 @@ export function SheetItem({
 /** The hairline between groups of SheetItems. */
 export function SheetSeparator() {
   const { colors } = useTheme();
-  return <View style={[styles.separator, { backgroundColor: colors.hairline }]} />;
+  return <View style={[styles.separator, { backgroundColor: colors.hairlineSoft }]} />;
 }
 
 const styles = StyleSheet.create({

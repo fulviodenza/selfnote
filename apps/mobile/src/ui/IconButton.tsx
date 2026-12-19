@@ -18,7 +18,7 @@ export interface IconButtonProps {
   style?: ViewStyle;
 }
 
-/** 44px visual circle inside a 48px touch target (DESIGN.md §4). */
+/** 44px visual square (radius 12) inside a 48px touch target; the hover fill when pressed. */
 export function IconButton({
   icon,
   onPress,
@@ -46,7 +46,7 @@ export function IconButton({
       onPress={onPress}
       style={({ pressed }) => [
         styles.base,
-        { backgroundColor: pressed ? colors.surfaceSunken : "transparent" },
+        { backgroundColor: pressed ? colors.hover : "transparent" },
         style,
       ]}
     >
@@ -59,7 +59,7 @@ const styles = StyleSheet.create({
   base: {
     width: sizing.iconVisual,
     height: sizing.iconVisual,
-    borderRadius: radius.full,
+    borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
   },

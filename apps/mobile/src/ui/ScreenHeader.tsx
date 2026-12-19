@@ -5,10 +5,10 @@ import { useTheme } from "../theme-context";
 
 /**
  * The header of a top-level screen (Pages, Tasks, Graph, More): the title in
- * the serif at 28 on the left and at most two actions on the right, on the
- * desk plane (DESIGN.md §5). No bottom border: the screen draws the hairline
- * where its content (the page plane) begins, which may be below a search
- * field or a filter row that also belongs to the desk.
+ * Newsreader 34 on the left and at most a sync state and two actions on the
+ * right, on the desk (DESIGN.md, Pages). No border: the screen's content
+ * (the sheet) starts below it, after any search field or filter row that
+ * also belongs to the desk.
  *
  * Pushed screens (editor, shelves, settings, history) use the 56 bar with a
  * back button instead.
@@ -18,7 +18,7 @@ export function ScreenHeader({ title, actions }: { title: string; actions?: Reac
   return (
     <View style={{ backgroundColor: colors.paper }}>
       <View style={styles.inner}>
-        <Text style={[type.title, styles.title]} numberOfLines={1} accessibilityRole="header">
+        <Text style={[type.screenTitle, styles.title]} numberOfLines={1} accessibilityRole="header">
           {title}
         </Text>
         {actions ? <View style={styles.actions}>{actions}</View> : null}
@@ -35,7 +35,7 @@ const styles = StyleSheet.create({
     minHeight: sizing.bar,
     paddingLeft: spacing.gutter,
     paddingRight: spacing.md,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.md,
   },
   title: { flex: 1 },
   actions: { flexDirection: "row", alignItems: "center", gap: spacing.xs },

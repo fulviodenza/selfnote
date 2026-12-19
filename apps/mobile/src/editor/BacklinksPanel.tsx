@@ -51,7 +51,7 @@ function RefRow({
           <Feather name="file-text" size={18} color={colors.inkSoft} style={styles.refIconGlyph} />
         )}
         <View style={styles.flex}>
-          <Text style={type.docTitle} numberOfLines={1}>
+          <Text style={type.rowTitle} numberOfLines={1}>
             {title || "Untitled"}
           </Text>
           {label ? (

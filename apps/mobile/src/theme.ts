@@ -177,6 +177,9 @@ export const layout = {
 /** The one scrim behind sheets and dialogs (tokens.json "scrim"). */
 export const scrim = "rgba(15, 15, 14, 0.45)";
 
+/** Behind a full-screen image preview: near black in both themes. */
+export const lightbox = "rgba(0, 0, 0, 0.85)";
+
 /**
  * The one floating shadow (tokens.json "shadowFloating", as near as a native
  * shadow gets): the FAB, bottom sheets, the toast. Elsewhere use hairlines.

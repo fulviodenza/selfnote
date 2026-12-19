@@ -22,6 +22,8 @@ export interface ButtonProps {
 /**
  * The one Button. Heights and press states come from the theme so every screen
  * gets the same touch targets (52 primary / 48 others) and real press feedback.
+ * Primary is ink with on-accent text (there is no brand hue); secondary is the
+ * surface with a hairline ring; ghost is text with the hover fill when pressed.
  */
 export function Button({
   label,
@@ -78,15 +80,15 @@ function variantStyle(colors: Palette, v: ButtonVariant, pressed: boolean, disab
       return { backgroundColor: pressed ? colors.accentPressed : colors.accent };
     case "secondary":
       return {
-        backgroundColor: pressed ? colors.surfaceSunken : colors.surface,
+        backgroundColor: pressed ? colors.hover : colors.surface,
         borderWidth: 1,
         borderColor: colors.hairline,
       };
     case "destructive":
-      return { backgroundColor: "transparent" };
+      return { backgroundColor: pressed ? colors.dangerWash : "transparent" };
     case "ghost":
     default:
-      return { backgroundColor: pressed ? colors.accentWash : "transparent" };
+      return { backgroundColor: pressed ? colors.hover : "transparent" };
   }
 }
 
@@ -94,7 +96,7 @@ function textColor(colors: Palette, v: ButtonVariant, disabled: boolean): string
   if (disabled) return colors.inkFaint;
   if (v === "primary") return colors.onAccent;
   if (v === "destructive") return colors.danger;
-  if (v === "ghost") return colors.accent;
+  if (v === "ghost") return colors.ink;
   return colors.ink;
 }
 

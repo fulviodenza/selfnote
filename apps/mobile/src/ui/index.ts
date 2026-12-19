@@ -2,6 +2,7 @@ export { Screen } from "./Screen";
 export { Button, type ButtonVariant, type ButtonProps } from "./Button";
 export { IconButton, type IconButtonProps, type IconName } from "./IconButton";
 export { Input, type InputProps } from "./Input";
+export { SearchField } from "./SearchField";
 export { Row, type RowProps } from "./Row";
 export { Chip, type ChipProps } from "./Chip";
 export { Checkbox } from "./Checkbox";

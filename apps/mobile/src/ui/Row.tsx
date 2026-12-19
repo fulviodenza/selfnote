@@ -15,9 +15,10 @@ export interface RowProps {
 }
 
 /**
- * 52px tappable row on the page plane (surface), with a whole-row press tint and
- * an optional selected state. List screens put these on a surface area below a
- * hairline; the header and controls above it stay on the paper desk.
+ * 52px tappable row on the sheet (surface), with a whole-row press fill
+ * (`hover`), a `hairlineSoft` separator and an optional selected state (the
+ * accent wash with an ink edge). List screens put these on the sheet; the
+ * header and controls above it stay on the paper desk.
  */
 export function Row({
   children,
@@ -39,8 +40,8 @@ export function Row({
       style={({ pressed }) => [
         styles.row,
         {
-          borderBottomColor: colors.hairline,
-          backgroundColor: selected ? colors.accentWash : pressed ? colors.surfaceSunken : colors.surface,
+          borderBottomColor: colors.hairlineSoft,
+          backgroundColor: selected ? colors.accentWash : pressed ? colors.hover : colors.surface,
           paddingLeft: spacing.gutter + indent,
         },
         style,
