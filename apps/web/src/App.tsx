@@ -2414,6 +2414,9 @@ function Outline({
 }) {
   const [items, setItems] = useState<OutlineItem[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
+  // A clicked entry stays current while its smooth scroll runs, and after it
+  // when the page cannot scroll that far (a heading near the end).
+  const pinnedUntil = useRef(0);
 
   useEffect(() => {
     const root = scrollRef.current;
@@ -2454,6 +2457,7 @@ function Outline({
     const root = scrollRef.current;
     if (!root || items.length === 0) return;
     const onScroll = () => {
+      if (Date.now() < pinnedUntil.current) return;
       const top = root.getBoundingClientRect().top + 96;
       let at: string | null = items[0].key;
       for (const h of items) {
@@ -2470,7 +2474,11 @@ function Outline({
   }, [items, scrollRef, refsCount]);
 
   if (items.length < 2) return null;
-  const go = (el: Element | null) => el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const go = (el: Element | null, key: string) => {
+    pinnedUntil.current = Date.now() + 1000;
+    setCurrent(key);
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   return (
     <nav className="outline" aria-label="On this page">
       <span className="outline-title">On this page</span>
@@ -2479,7 +2487,7 @@ function Outline({
           key={h.key}
           className={cls("outline-item", h.level === 3 && "deep", current === h.key && "current")}
           aria-current={current === h.key ? "location" : undefined}
-          onClick={() => go(h.el)}
+          onClick={() => go(h.el, h.key)}
         >
           {h.text}
         </button>
@@ -2488,7 +2496,7 @@ function Outline({
         <button
           className={cls("outline-item", current === "__refs" && "current")}
           aria-current={current === "__refs" ? "location" : undefined}
-          onClick={() => go(scrollRef.current?.querySelector(".backlinks") ?? null)}
+          onClick={() => go(scrollRef.current?.querySelector(".backlinks") ?? null, "__refs")}
         >
           Linked references
         </button>
