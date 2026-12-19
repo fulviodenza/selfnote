@@ -168,6 +168,17 @@ const LITERALS = [
   { file: "packages/reader/src/webview/reader.ts", re: /themes\.override\("background", dark \? "[^"]+" : "([^"]+)"/, want: L.paper },
 ];
 
+// The tint solids packages/core/src/index.ts maps back to a tint name (labelTint).
+for (const theme of ["light", "dark"]) {
+  for (const [name, t] of Object.entries(tokens.tints[theme])) {
+    LITERALS.push({
+      file: "packages/core/src/index.ts",
+      re: new RegExp(`"(${t.solid.toLowerCase()})": "${name}"`),
+      want: t.solid,
+    });
+  }
+}
+
 let failures = 0;
 for (const copy of COPIES) {
   let src;

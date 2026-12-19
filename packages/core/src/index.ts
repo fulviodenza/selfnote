@@ -313,3 +313,60 @@ export function computeMove(
   if (page.parent_id === target.parent_id && page.position === position) return null;
   return { parent_id: target.parent_id, position };
 }
+
+/* ------------------------------ label tints ------------------------------ */
+
+/**
+ * The five content tints (packages/core/tokens.json "tints"), in the order the
+ * name hash picks from. Changing the order recolours every label on every
+ * client, so append, never reorder.
+ */
+export const TINT_NAMES = ["violet", "amber", "blue", "green", "rose"] as const;
+export type TintName = (typeof TINT_NAMES)[number];
+
+/**
+ * The solid of each tint in both themes, so a label whose stored colour is
+ * one of them keeps that tint. A copy of tokens.json, checked by
+ * scripts/check-tokens.mjs.
+ */
+const TINT_SOLIDS: Record<string, TintName> = {
+  "#6e4fc9": "violet",
+  "#a58bf0": "violet",
+  "#a26a00": "amber",
+  "#e2b24d": "amber",
+  "#2f6bbf": "blue",
+  "#7fb0f0": "blue",
+  "#2f7d55": "green",
+  "#6fc494": "green",
+  "#b5415c": "rose",
+  "#ee8fa5": "rose",
+};
+
+/**
+ * A label's tint, the same on web and mobile (docs/DESIGN.md, label tints).
+ * Labels do carry a stored colour, but every label so far has the server's
+ * default (the old cobalt), so the stored colour only wins when it names a
+ * tint ("violet") or is one of the tint solids. Otherwise the tint comes from
+ * a stable hash of the name (FNV-1a over the trimmed, lowercased name), so
+ * "Project" and "project" match and nothing has to be saved.
+ */
+export function labelTint(label: { name: string; color?: string | null }): TintName {
+  const stored = label.color?.trim().toLowerCase();
+  if (stored) {
+    if ((TINT_NAMES as readonly string[]).includes(stored)) return stored as TintName;
+    const bySolid = TINT_SOLIDS[stored];
+    if (bySolid) return bySolid;
+  }
+  const name = label.name.trim().toLowerCase();
+  let h = 0x811c9dc5;
+  for (let i = 0; i < name.length; i++) {
+    h ^= name.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return TINT_NAMES[h % TINT_NAMES.length];
+}
+
+/** The tint a colour belongs to (a tint solid in either theme), else null. */
+export function tintForColor(color: string | null | undefined): TintName | null {
+  return (color && TINT_SOLIDS[color.trim().toLowerCase()]) || null;
+}

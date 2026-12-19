@@ -106,11 +106,12 @@ export function GraphView({
           />
         }
       >
-        <ViewTitle
-          count={graph ? `${graph.nodes.length} page${graph.nodes.length === 1 ? "" : "s"}` : undefined}
-        >
-          Graph
-        </ViewTitle>
+        <ViewTitle>Graph</ViewTitle>
+        {graph && (
+          <span className="bar-count">
+            {graph.nodes.length} page{graph.nodes.length === 1 ? "" : "s"}
+          </span>
+        )}
       </HeaderBar>
       {error ? (
         <ErrorState message={`Couldn’t build the graph. ${error}`} onRetry={load} />
