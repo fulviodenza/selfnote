@@ -3750,6 +3750,44 @@ kbd,
   color: var(--ink);
   font: 500 12.5px/1 var(--font-sans);
 }
+/* The fields read as chips: the select draws its own small chevron, and the
+ * browser's picker button on the date and time fields is dimmed (Chromium;
+ * other engines keep their own). */
+.task-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 20px;
+}
+.task-select-wrap {
+  position: relative;
+}
+.task-select-wrap::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin-top: -4.5px;
+  border-right: 1.5px solid var(--ink-faint);
+  border-bottom: 1.5px solid var(--ink-faint);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.task-date::-webkit-calendar-picker-indicator,
+.task-time::-webkit-calendar-picker-indicator {
+  margin-left: 2px;
+  padding: 0;
+  opacity: 0.45;
+  cursor: pointer;
+}
+.task-date::-webkit-calendar-picker-indicator:hover,
+.task-time::-webkit-calendar-picker-indicator:hover {
+  opacity: 0.8;
+}
+.task-select:disabled {
+  opacity: 0.6;
+}
 .task-select:hover,
 .task-date:hover,
 .task-time:hover {
