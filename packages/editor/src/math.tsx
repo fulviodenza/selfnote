@@ -59,7 +59,7 @@ export function renderMathHtml(latex: string, displayMode: boolean): string {
   return katex.renderToString(latex, {
     displayMode,
     throwOnError: false,
-    errorColor: "#c4392b",
+    errorColor: "var(--danger)",
     strict: false,
   });
 }
@@ -293,7 +293,7 @@ export const MATH_CSS = `
 .math-block {
   margin: 10px 0;
   padding: 8px 12px;
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--radius-md);
   overflow-x: auto;
 }
 .math-block .math-render-block { display: block; text-align: center; }
@@ -301,29 +301,29 @@ export const MATH_CSS = `
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border: 1px solid var(--accent, #2b44c7);
-  background: var(--accent-wash, #eaedfb);
+  border: 1px solid var(--accent);
+  background: var(--accent-wash);
 }
 .math-render { cursor: pointer; border-radius: 4px; }
 .math-render:hover,
 .math-render:focus-visible {
-  background: var(--accent-wash, #eaedfb);
+  background: var(--accent-wash);
   outline: none;
 }
 .math-empty {
   cursor: pointer;
-  color: var(--ink-faint, #9a9ea6);
+  color: var(--ink-faint);
   font-style: italic;
 }
 .math-source {
   width: 100%;
   min-height: 64px;
   resize: vertical;
-  border: 1px solid var(--hairline, #e2e1dc);
-  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
   padding: 8px 10px;
-  background: var(--surface, #fff);
-  color: var(--ink, #1b1d22);
+  background: var(--surface);
+  color: var(--ink);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 13px;
   line-height: 1.5;
@@ -343,7 +343,7 @@ export const MATH_CSS = `
 /* KaTeX renders its own error markup; make it read as an error in both themes. */
 .math-render .katex-error,
 .math-preview .katex-error {
-  color: var(--danger, #c4392b);
+  color: var(--danger);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 `;

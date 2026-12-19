@@ -13,7 +13,7 @@
  */
 import "@blocknote/mantine/style.css";
 import "katex/dist/katex.min.css";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BlockNoteEditor } from "@blocknote/core";
 import { filterSuggestionItems } from "@blocknote/core/extensions";
 import { blocksToYDoc, yDocToBlocks, withCollaboration } from "@blocknote/core/yjs";
@@ -26,6 +26,7 @@ import {
   type DefaultReactSuggestionItem,
 } from "@blocknote/react";
 import { SelfnoteFormattingToolbar } from "./formattingToolbar";
+import { CodeCopyButton } from "./codeCopy";
 import { FRAGMENT_NAME, type DocConnection } from "@selfnote/core";
 import * as Y from "yjs";
 import { fromBase64, toBase64 } from "lib0/buffer";
@@ -306,6 +307,8 @@ export function CollaborativeEditor({
   onAskAi,
   uploadFile,
 }: CollaborativeEditorProps) {
+  // The editor's own box: the code block Copy button is positioned inside it.
+  const hostRef = useRef<HTMLDivElement>(null);
   const editor = useCreateBlockNote(
     withCollaboration({
       // The shared schema (default blocks + our `callout`). MUST match the
@@ -585,7 +588,7 @@ export function CollaborativeEditor({
   );
 
   return (
-    <div onClickCapture={onLinkClick}>
+    <div ref={hostRef} className="sn-editor-host" style={{ position: "relative" }} onClickCapture={onLinkClick}>
       <BlockNoteView
         editor={editor}
         theme={theme}
@@ -609,6 +612,7 @@ export function CollaborativeEditor({
           </>
         )}
       </BlockNoteView>
+      <CodeCopyButton hostRef={hostRef} />
       {editable && linkPicker && linkNoteProvider && (
         <LinkNotePopover
           provider={linkNoteProvider}
