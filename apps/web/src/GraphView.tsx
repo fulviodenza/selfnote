@@ -339,11 +339,11 @@ function GraphCanvas({
       // Edge colors must stay clearly visible on the grey canvas: links use
       // the crisp accent, tree edges a solid mid-grey — never the near
       // -invisible border hairline.
-      const edgeColor = token("--muted", "#606670");
+      const edgeColor = token("--ink-soft", "#606670");
       const accent = token("--accent", "#2b44c7");
       const linkColor = accent;
-      const nodeColor = token("--faint", "#9a9ea6");
-      const labelColor = token("--fg", "#1b1d22");
+      const nodeColor = token("--ink-faint", "#9a9ea6");
+      const labelColor = token("--ink", "#1b1d22");
       // Canvas text cannot read CSS variables, so resolve the sans here.
       const fontFamily = token("--font-sans", "system-ui, sans-serif");
 

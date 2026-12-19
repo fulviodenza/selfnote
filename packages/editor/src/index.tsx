@@ -6,7 +6,11 @@
  * on React Native it will be hosted inside a WebView bound to the same Yjs doc.
  * Everything else in the client stack is shared via @selfnote/core.
  */
-import "@blocknote/core/fonts/inter.css";
+/*
+ * No "@blocknote/core/fonts/inter.css": the host bundles its own Inter (apps/web
+ * src/fonts) and points BlockNote at it through --bn-font-family. Importing
+ * both would let BlockNote's older Inter files override the host's.
+ */
 import "@blocknote/mantine/style.css";
 import "katex/dist/katex.min.css";
 import { useCallback, useEffect, useMemo, useState } from "react";

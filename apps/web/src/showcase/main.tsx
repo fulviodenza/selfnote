@@ -82,12 +82,12 @@ const Row = ({ children }: { children: ReactNode }) => <div className="sc-row">{
 
 const COLOR_VARS: Array<[string, string]> = [
   ["--paper", "paper"],
-  ["--bg", "surface"],
+  ["--surface", "surface"],
   ["--hover", "surface sunken"],
-  ["--fg", "ink"],
-  ["--muted", "ink soft"],
-  ["--faint", "ink faint"],
-  ["--border", "hairline"],
+  ["--ink", "ink"],
+  ["--ink-soft", "ink soft"],
+  ["--ink-faint", "ink faint"],
+  ["--hairline", "hairline"],
   ["--accent", "accent"],
   ["--accent-press", "accent pressed"],
   ["--accent-wash", "accent wash"],
@@ -162,8 +162,8 @@ function Gallery() {
           </div>
           <div style={{ fontSize: 15, fontWeight: 600 }}>Emphasised UI, sans 15</div>
           <div style={{ fontSize: 14 }}>Default UI, sans 14</div>
-          <div style={{ fontSize: 13, color: "var(--muted)" }}>Secondary, sans 13, ink soft</div>
-          <div style={{ fontSize: 12, color: "var(--muted)" }}>Meta, sans 12</div>
+          <div style={{ fontSize: 13, color: "var(--ink-soft)" }}>Secondary, sans 13, ink soft</div>
+          <div style={{ fontSize: 12, color: "var(--ink-soft)" }}>Meta, sans 12</div>
         </div>
       </Section>
 

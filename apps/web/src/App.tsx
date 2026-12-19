@@ -2189,7 +2189,7 @@ const STATUS_COLOR: Record<ConnectionStatus, string> = {
   connecting: "var(--warn)",
   connected: "var(--live)",
   disconnected: "var(--danger)",
-  offline: "var(--muted)",
+  offline: "var(--ink-soft)",
 };
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {

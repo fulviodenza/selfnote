@@ -6,43 +6,43 @@
 /* The token block is a copy of packages/core/tokens.json, checked by
    scripts/check-tokens.mjs. Change tokens.json first. */
 :root {
-  --paper: #F3F3F0;
+  --paper: #F1F0ED;
   --surface: #FFFFFF;
-  --surface-sunken: #ECECE8;
-  --ink: #1B1D22;
-  --ink-soft: #606670;
-  --ink-faint: #9A9EA6;
-  --hairline: #E2E1DC;
-  --accent: #2B44C7;
-  --accent-pressed: #22369E;
-  --accent-wash: #EAEDFB;
-  --live: #1F9E6A;
+  --surface-sunken: #F6F5F2;
+  --ink: #1A1918;
+  --ink-soft: #6B6964;
+  --ink-faint: #85837E;
+  --hairline: #E2E0DB;
+  --accent: #1A1918;
+  --accent-pressed: #000000;
+  --accent-wash: #ECEBE7;
+  --live: #2E9E6B;
   --on-accent: #FFFFFF;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 20px;
   --radius-full: 999px;
-  --scrim: rgba(20, 22, 28, 0.45);
-  --shadow-floating: 0 2px 12px rgba(20, 22, 28, 0.10);
+  --scrim: rgba(15, 15, 14, 0.45);
+  --shadow-floating: 0 12px 32px -16px rgba(26, 25, 24, 0.18), 0 1px 2px rgba(26, 25, 24, 0.06);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #17181C;
-    --surface: #202228;
-    --surface-sunken: #2A2C33;
-    --ink: #ECECEA;
-    --ink-soft: #A2A7B0;
-    --ink-faint: #6B7078;
-    --hairline: #2E3037;
-    --accent: #7C8CF8;
-    --accent-pressed: #6675E8;
-    --accent-wash: #23263A;
+    --paper: #0F0F0E;
+    --surface: #181817;
+    --surface-sunken: #121211;
+    --ink: #F0EFEC;
+    --ink-soft: #A19F99;
+    --ink-faint: #7F7D78;
+    --hairline: #2A2A28;
+    --accent: #F0EFEC;
+    --accent-pressed: #FFFFFF;
+    --accent-wash: #272725;
     --live: #3FBF8A;
-    --on-accent: #12131A;
+    --on-accent: #151514;
   }
   /* The web app deepens the one shadow in dark, so the site does too. */
-  :root { --shadow-floating: 0 2px 12px rgba(0, 0, 0, 0.40); }
+  :root { --shadow-floating: 0 12px 32px -16px rgba(0, 0, 0, 0.60), 0 1px 2px rgba(0, 0, 0, 0.30); }
 }
 
 :root {

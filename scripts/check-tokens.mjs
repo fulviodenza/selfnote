@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Checks every client's copy of the Ink and Paper tokens against
+ * Checks every client's copy of the design tokens (desk and sheet, v2) against
  * packages/core/tokens.json. The copies exist because the runtimes (Vite CSS,
  * Metro, two WebViews) cannot share one import; this check is what keeps them
  * from drifting. Run from the repo root: node scripts/check-tokens.mjs
@@ -36,15 +36,21 @@ const norm = (v) => String(v).toLowerCase().replace(/\s+/g, "");
 // Copy name -> token key, per naming convention.
 const CSS_WEB = {
   "--paper": "paper",
-  "--bg": "surface",
-  "--hover": "surfaceSunken",
-  "--fg": "ink",
-  "--muted": "inkSoft",
-  "--faint": "inkFaint",
-  "--border": "hairline",
+  "--surface": "surface",
+  "--sunken": "surfaceSunken",
+  "--raised": "raised",
+  "--hover": "hover",
+  "--ink": "ink",
+  "--ink-body": "inkBody",
+  "--ink-soft": "inkSoft",
+  "--ink-faint": "inkFaint",
+  "--hairline": "hairline",
+  "--hairline-soft": "hairlineSoft",
   "--accent": "accent",
   "--accent-press": "accentPressed",
   "--accent-wash": "accentWash",
+  "--marker": "marker",
+  "--marker-ink": "markerInk",
   "--live": "live",
   "--live-wash": "liveWash",
   "--warn": "warn",
@@ -52,6 +58,18 @@ const CSS_WEB = {
   "--danger-wash": "dangerWash",
   "--on-accent": "onAccent",
 };
+/*
+ * Tints (labels, page icons, callouts, due chips) as --tint-<name>-<bg|ink|solid>,
+ * checked in the same light and dark blocks as the palette. Only the copies
+ * that draw tints list them.
+ */
+const TINT_FIELDS = ["bg", "ink", "solid"];
+const tintMap = (theme) =>
+  Object.fromEntries(
+    Object.keys(tokens.tints[theme]).flatMap((name) =>
+      TINT_FIELDS.map((f) => [`--tint-${name}-${f}`, `tints.${name}.${f}`]),
+    ),
+  );
 const CSS_EDITOR = {
   "--paper": "paper",
   "--surface": "surface",
@@ -87,10 +105,14 @@ const COPIES = [
     file: "apps/web/src/styles.css",
     style: "css",
     blocks: [
-      { start: ":root {", theme: "light", map: CSS_WEB },
-      { start: ':root[data-theme="dark"] {', theme: "dark", map: CSS_WEB },
+      { start: ":root {", theme: "light", map: { ...CSS_WEB, ...tintMap("light") } },
+      { start: ':root[data-theme="dark"] {', theme: "dark", map: { ...CSS_WEB, ...tintMap("dark") } },
     ],
-    extra: [{ start: ":root {", name: "--scrim", value: tokens.scrim }, { start: ":root {", name: "--shadow-floating", value: tokens.shadowFloating }],
+    extra: [
+      { start: ":root {", name: "--scrim", value: tokens.scrim },
+      { start: ":root {", name: "--shadow-floating", value: tokens.shadowFloating },
+      ...Object.entries(tokens.radius).map(([k, v]) => ({ start: ":root {", name: `--radius-${k}`, value: `${v}px` })),
+    ],
   },
   {
     // The website follows the system theme, so its dark set sits in a media query.
@@ -166,7 +188,10 @@ for (const copy of COPIES) {
       continue;
     }
     for (const [name, key] of Object.entries(b.map)) {
-      const want = tokens[b.theme][key];
+      // "tints.<name>.<field>" reads the theme's tint; anything else is a palette key.
+      const want = key.startsWith("tints.")
+        ? key.split(".").slice(1).reduce((o, k) => o?.[k], tokens.tints[b.theme])
+        : tokens[b.theme][key];
       const got = read(body, name, copy.style);
       if (got === undefined) {
         console.error(`FAIL ${copy.file} (${b.theme}): ${name} missing, want ${want}`);

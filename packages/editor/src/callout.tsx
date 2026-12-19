@@ -162,7 +162,7 @@ export const CALLOUT_CSS = `
   border-left-width: 4px;
   border-radius: var(--radius-md, 12px);
   background: var(--callout-wash, var(--accent-wash, #eaedfb));
-  color: var(--fg, #1b1d22);
+  color: var(--ink, #1b1d22);
 }
 .callout .callout-icon-wrap {
   flex: none;
@@ -183,7 +183,7 @@ export const CALLOUT_CSS = `
 }
 /* One hue: tip and important are ink, told apart by their icon. */
 .callout-tip {
-  --callout-accent: var(--fg, #1b1d22);
+  --callout-accent: var(--ink, #1b1d22);
   --callout-wash: var(--hover, #ecece8);
 }
 .callout-warning {
@@ -191,7 +191,7 @@ export const CALLOUT_CSS = `
   --callout-wash: var(--hover, #ecece8);
 }
 .callout-important {
-  --callout-accent: var(--fg, #1b1d22);
+  --callout-accent: var(--ink, #1b1d22);
   --callout-wash: var(--hover, #ecece8);
 }
 .callout-caution {

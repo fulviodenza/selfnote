@@ -312,18 +312,18 @@ export const MATH_CSS = `
 }
 .math-empty {
   cursor: pointer;
-  color: var(--faint, #9a9ea6);
+  color: var(--ink-faint, #9a9ea6);
   font-style: italic;
 }
 .math-source {
   width: 100%;
   min-height: 64px;
   resize: vertical;
-  border: 1px solid var(--border, #e2e1dc);
+  border: 1px solid var(--hairline, #e2e1dc);
   border-radius: var(--radius-sm, 8px);
   padding: 8px 10px;
-  background: var(--bg, #fff);
-  color: var(--fg, #1b1d22);
+  background: var(--surface, #fff);
+  color: var(--ink, #1b1d22);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 13px;
   line-height: 1.5;
