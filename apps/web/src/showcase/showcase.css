@@ -161,3 +161,47 @@ body,
   padding: 0;
   overflow: hidden;
 }
+.sc-desk .search-field {
+  margin-bottom: 4px;
+}
+.sc-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.sc-sheet {
+  margin: 0 0 12px;
+  flex: none;
+}
+.sc-sheet-body {
+  padding: 24px 32px 28px;
+}
+.sc-sheet-body .page-meta {
+  margin-bottom: 18px;
+}
+.sc-due {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sc-due .due-chip {
+  position: static;
+}
+.sc-mark {
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: var(--marker);
+  color: var(--marker-ink);
+}
+.sc-inline-code {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--accent-wash);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 14.5px;
+}
+.outline.sc-static {
+  position: static;
+}

@@ -2568,7 +2568,7 @@ kbd,
   width: 100%;
   height: 80vh;
   border: none;
-  background: #fff;
+  background: var(--surface);
 }
 
 .preview-none {
@@ -2639,7 +2639,7 @@ kbd,
 
 .import-bar {
   height: 8px;
-  background: var(--hover);
+  background: var(--accent-wash);
   border-radius: var(--radius-full);
   overflow: hidden;
 }
@@ -3581,7 +3581,7 @@ kbd,
 
 .proposal-origin.mcp {
   color: var(--ink);
-  background: var(--hover);
+  background: var(--accent-wash);
 }
 
 .proposal-origin.app {
@@ -3659,7 +3659,7 @@ kbd,
   margin: 0 20px 8px;
   padding: 8px 12px;
   border-radius: var(--radius-sm);
-  background: var(--hover);
+  background: var(--sunken);
   color: var(--ink);
   font-size: 13px;
 }
@@ -3672,94 +3672,90 @@ kbd,
   border-top: 1px solid var(--hairline);
 }
 
-/* ---------------- inline task controls (editor header) ---------------- */
+/* ---------------- page task controls (under the meta row) ----------------
+ * Quiet, in Inter 12.5: the status as a chip (in progress takes the accent
+ * wash, done is soft), then priority and due as small sunken fields. */
 .task-bar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
-  font-size: 13px;
+  gap: 6px 14px;
+  font: 400 12.5px/1 var(--font-sans);
 }
-
 .task-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-full);
-  background: var(--surface);
+  height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--hairline);
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
+  font: 500 12.5px/1 var(--font-sans);
   cursor: pointer;
 }
-
 .task-pill:hover:not(:disabled) {
   background: var(--hover);
 }
-
 .task-pill-mark {
+  display: inline-flex;
   font-size: 12px;
 }
-
 .task-pill.status-todo {
   color: var(--ink-soft);
 }
-
-/* Status reads from the mark and the weight, not a hue: open is muted, in
- * progress is ink, done is faint. */
+/* Status reads from the mark and the fill, not a hue. */
 .task-pill.status-in_progress {
+  background: var(--accent-wash);
+  box-shadow: none;
   color: var(--ink);
-  border-color: var(--ink);
 }
-
 .task-pill.status-done {
-  color: var(--ink-faint);
+  color: var(--ink-soft);
 }
-
 .task-field {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   color: var(--ink-soft);
 }
-
 .task-field-label {
-  font-size: 12px;
+  font-size: 12.5px;
 }
-
 .task-select-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
-
 .task-select,
 .task-date,
 .task-time {
-  min-height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  height: 26px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 7px;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--hairline-soft);
   color: var(--ink);
-  font-size: 13px;
-  font-family: var(--font-sans);
+  font: 500 12.5px/1 var(--font-sans);
 }
-
-.task-select:focus,
-.task-date:focus,
-.task-time:focus {
-  outline: none;
-  border-color: var(--accent);
+.task-select:hover,
+.task-date:hover,
+.task-time:hover {
+  background: var(--hover);
 }
-
+.task-select:focus-visible,
+.task-date:focus-visible,
+.task-time:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .task-prio {
   flex: none;
   min-width: 14px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   letter-spacing: -0.04em;
   text-align: center;
@@ -3771,7 +3767,6 @@ kbd,
 .task-prio.prio-high {
   color: var(--ink);
 }
-
 .task-allday {
   display: inline-flex;
   align-items: center;
@@ -3779,9 +3774,16 @@ kbd,
   color: var(--ink-soft);
   cursor: pointer;
 }
-
-.task-allday input {
-  accent-color: var(--accent);
+.task-allday .checkbox {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+.task-allday .checkbox:checked::after {
+  left: 4px;
+  top: 1px;
+  width: 4.5px;
+  height: 8.5px;
 }
 
 /* ---------------- version history / time-travel ---------------- */
@@ -3877,7 +3879,7 @@ kbd,
 
 .history-badge.restore {
   color: var(--ink);
-  background: var(--hover);
+  background: var(--accent-wash);
 }
 
 .history-entry-label {
@@ -3916,7 +3918,7 @@ kbd,
   padding: 8px 16px;
   font-size: 12px;
   color: var(--ink-soft);
-  background: var(--hover);
+  background: var(--sunken);
   border-bottom: 1px solid var(--hairline);
 }
 
@@ -4198,7 +4200,7 @@ kbd,
   margin: 8px 20px 0;
   padding: 8px 12px;
   border-radius: var(--radius-sm);
-  background: var(--hover);
+  background: var(--sunken);
   color: var(--ink);
   font-size: 13px;
 }

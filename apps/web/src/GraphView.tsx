@@ -39,7 +39,8 @@ type GraphMode = "2d" | "3d";
 const MODE_KEY = "selfnote_graph_mode";
 
 /** Read an "Ink & Paper" CSS custom property off the document root. */
-function token(name: string, fallback: string): string {
+/** A CSS variable's value (canvas cannot read them), or `fallback` before styles load. */
+function token(name: string, fallback = "currentColor"): string {
   if (typeof window === "undefined") return fallback;
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return v || fallback;
@@ -337,14 +338,13 @@ function GraphCanvas({
       const h = canvas.clientHeight;
       ctx.clearRect(0, 0, w, h);
 
-      // Edge colors must stay clearly visible on the grey canvas: links use
-      // the crisp accent, tree edges a solid mid-grey — never the near
-      // -invisible border hairline.
-      const edgeColor = token("--ink-soft", "#606670");
-      const accent = token("--accent", "#2b44c7");
+      // Edge colors must stay clearly visible on the sheet: links use the ink
+      // (the accent), tree edges ink soft, never the near-invisible hairline.
+      const edgeColor = token("--ink-soft");
+      const accent = token("--accent");
       const linkColor = accent;
-      const nodeColor = token("--ink-faint", "#9a9ea6");
-      const labelColor = token("--ink", "#1b1d22");
+      const nodeColor = token("--ink-faint");
+      const labelColor = token("--ink");
       // Canvas text cannot read CSS variables, so resolve the sans here.
       const fontFamily = token("--font-sans", "system-ui, sans-serif");
 
