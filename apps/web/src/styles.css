@@ -1156,6 +1156,12 @@ kbd,
 .nav-row.active svg {
   color: var(--ink);
 }
+/* On the hover fill, quiet text steps up to ink body to keep 4.5:1. */
+.nav-row:hover .nav-count,
+.nav-row:hover .sync,
+.label-row[aria-pressed="true"] .nav-count {
+  color: var(--ink-body);
+}
 .nav-count {
   flex: none;
   margin-left: auto;
@@ -1705,7 +1711,7 @@ kbd,
   letter-spacing: -0.022em;
 }
 .page-title::placeholder {
-  color: var(--ink-faint);
+  color: var(--ink-soft);
 }
 .page-title-static {
   min-height: 51px;
@@ -1941,7 +1947,7 @@ kbd,
 .bn-editor mark,
 .bn-editor [data-style-type="backgroundColor"][data-value="yellow"],
 .backlinks mark,
-.search-snippet mark {
+.search-item-snippet mark {
   padding: 1px 3px;
   border-radius: 4px;
   background: var(--marker);
@@ -2375,7 +2381,7 @@ kbd,
   font: 400 15px/1 var(--font-sans);
 }
 .search-input-row input::placeholder {
-  color: var(--ink-faint);
+  color: var(--ink-soft);
 }
 .search-busy {
   width: 12px;
@@ -2420,7 +2426,7 @@ kbd,
   cursor: pointer;
 }
 .search-item.on {
-  background: var(--hover);
+  background: var(--accent-wash);
 }
 .search-item-icon {
   flex: none;
@@ -2458,11 +2464,10 @@ kbd,
   white-space: nowrap;
 }
 .search-item-snippet mark {
-  background: var(--accent-wash);
-  color: var(--accent);
-  font-weight: 600;
-  border-radius: 2px;
-  padding: 0 1px;
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--marker);
+  color: var(--marker-ink);
 }
 .search-foot {
   flex: none;
@@ -2951,14 +2956,14 @@ kbd,
 
 .ctx-sec-label {
   padding: 2px 6px;
-  color: var(--ink-faint);
+  color: var(--ink-soft);
   font-size: 12px;
   font-weight: 600;
 }
 
 .ctx-sec-empty {
   padding: 4px 6px;
-  color: var(--ink-faint);
+  color: var(--ink-soft);
   font-size: 12px;
 }
 
