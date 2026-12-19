@@ -99,8 +99,14 @@ async function signIn(page) {
     localStorage.setItem("selfnote_tabs", "[]");
   }, appUrl);
   await page.reload();
-  await page.fill("input[type=email]", email);
-  await page.fill("input[type=password]", password);
+  // Playwright's error for a failed fill quotes the value, so a failure here
+  // is reported without it.
+  try {
+    await page.fill("input[type=email]", email);
+    await page.fill("input[type=password]", password);
+  } catch {
+    throw new Error("could not fill the sign-in form (is this the Selfnote sign-in page?)");
+  }
   await page.click("button[type=submit]");
   await page.waitForSelector(".tree .row", { timeout: 60000 });
   await pause(page, 800);
@@ -190,9 +196,8 @@ try {
     // with the heading above it, the due chips beside it and the blocks below.
     await openPage(page, HERO_PAGE);
     frozen = true;
-    // Bring the to-do list (and the heading above it) to the top of the sheet.
-    // Run again right before typing, after the caret is placed, so the menu has
-    // room to open downwards.
+    // Bring the to-do list (and the heading above it) to the top of the sheet,
+    // so the menu has room to open downwards.
     const toList = () => page.evaluate(() => {
       const blocks = [...document.querySelectorAll('.bn-editor [data-content-type="heading"], .bn-editor [data-content-type="checkListItem"]')];
       const first = blocks.findIndex((b) => b.dataset.contentType === "checkListItem");
