@@ -651,6 +651,7 @@ figcaption {
 .prose li { margin-bottom: 8px; }
 .prose strong, .prose b { color: var(--ink); }
 .prose a { font-weight: 500; }
+.prose :is(h1, h2, h3) a { font-weight: inherit; }
 .prose code {
   font-size: 0.82em;
   background: var(--accent-wash);
