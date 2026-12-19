@@ -205,8 +205,8 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
     section: { marginBottom: spacing.md },
     sectionLabel: { marginBottom: spacing.xs },
     loading: { alignSelf: "flex-start", marginVertical: spacing.sm },
-    empty: { color: colors.inkFaint, marginBottom: spacing.xs },
-    hint: { color: colors.inkFaint },
+    empty: { color: colors.inkSoft, marginBottom: spacing.xs },
+    hint: { color: colors.inkSoft },
     row: {
       flexDirection: "row",
       alignItems: "center",

@@ -55,7 +55,7 @@ function RefRow({
             {title || "Untitled"}
           </Text>
           {label ? (
-            <Text style={[type.meta, { color: colors.inkFaint }]} numberOfLines={1}>
+            <Text style={[type.meta, { color: colors.inkSoft }]} numberOfLines={1}>
               {label}
             </Text>
           ) : null}
@@ -108,7 +108,7 @@ export function BacklinksPanel({
   const body = useMemo(() => {
     if (offline) {
       return (
-        <Text style={[styles.placeholder, { color: colors.inkFaint }]}>
+        <Text style={[styles.placeholder, { color: colors.inkSoft }]}>
           Linked references are unavailable offline.
         </Text>
       );
@@ -122,7 +122,7 @@ export function BacklinksPanel({
     }
     if (error) {
       return (
-        <Text style={[styles.placeholder, { color: colors.inkFaint }]}>
+        <Text style={[styles.placeholder, { color: colors.inkSoft }]}>
           Couldn&apos;t load linked references.
         </Text>
       );
@@ -130,7 +130,7 @@ export function BacklinksPanel({
     return (
       <>
         {headerCount === 0 ? (
-          <Text style={[styles.placeholder, { color: colors.inkFaint }]}>
+          <Text style={[styles.placeholder, { color: colors.inkSoft }]}>
             No notes link here yet.
           </Text>
         ) : (

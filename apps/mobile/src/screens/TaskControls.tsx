@@ -81,7 +81,7 @@ export function MakeTaskButton({
       }}
       style={({ pressed }) => [
         styles.makeChip,
-        { backgroundColor: pressed ? colors.surfaceSunken : "transparent" },
+        { backgroundColor: pressed ? colors.hover : "transparent" },
       ]}
     >
       <Feather name="square" size={12} color={colors.inkSoft} />
@@ -163,7 +163,7 @@ export function TaskControls({
           onPress={() => setShowPriority(true)}
           style={({ pressed }) => [
             styles.chip,
-            { backgroundColor: pressed ? colors.surfaceSunken : colors.surface },
+            { backgroundColor: pressed ? colors.hover : colors.surface },
           ]}
         >
           <PriorityMark priority={task.priority} />
@@ -177,7 +177,7 @@ export function TaskControls({
           onPress={() => setShowDue(true)}
           style={({ pressed }) => [
             styles.chip,
-            { backgroundColor: pressed ? colors.surfaceSunken : colors.surface },
+            { backgroundColor: pressed ? colors.hover : colors.surface },
           ]}
         >
           <Feather name="calendar" size={14} color={task.due_at ? colors.ink : colors.inkSoft} />
@@ -193,7 +193,7 @@ export function TaskControls({
           onPress={() => setShowOverflow(true)}
           style={({ pressed }) => [
             styles.chip,
-            { backgroundColor: pressed ? colors.surfaceSunken : colors.surface },
+            { backgroundColor: pressed ? colors.hover : colors.surface },
           ]}
         >
           <Feather name="more-horizontal" size={16} color={colors.inkSoft} />
