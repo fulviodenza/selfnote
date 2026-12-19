@@ -2,35 +2,43 @@
 <!-- The social card behind /assets/og.png, rendered at 1200x630 and screenshotted
      (serve apps/website and open /og-card.html; colours are tokens.json light).
      Not shipped in the image and not in the sitemap; it exists so the PNG can be
-     regenerated when the message changes. -->
+     regenerated when the message or the hero screenshot changes. -->
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <style>
     @font-face { font-family: "Newsreader"; font-weight: 600; src: url(/assets/fonts/newsreader-latin-600-normal.woff2) format("woff2"); }
-    @font-face { font-family: "Inter Tight"; font-weight: 400; src: url(/assets/fonts/inter-tight-latin-400-normal.woff2) format("woff2"); }
-    @font-face { font-family: "Inter Tight"; font-weight: 600; src: url(/assets/fonts/inter-tight-latin-600-normal.woff2) format("woff2"); }
+    @font-face { font-family: "Inter"; font-weight: 400; src: url(/assets/fonts/inter-latin-400-normal.woff2) format("woff2"); }
+    @font-face { font-family: "Inter"; font-weight: 500; src: url(/assets/fonts/inter-latin-500-normal.woff2) format("woff2"); }
     html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
-    body { background: #f3f3f0; color: #1b1d22; font-family: "Inter Tight", sans-serif; }
-    .card { position: relative; width: 1200px; height: 630px; padding: 72px 84px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; }
-    .brand { display: flex; align-items: center; gap: 16px; font-family: "Newsreader", Georgia, serif; font-size: 34px; font-weight: 600; letter-spacing: -0.01em; }
+    /* paper, ink, inkSoft, hairline, surface and shadowFloating from tokens.json */
+    body { background: #F1F0ED; color: #1A1918; font-family: "Inter", sans-serif; }
+    .card { position: relative; width: 1200px; height: 630px; padding: 64px 0 60px 72px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 14px; font-family: "Newsreader", Georgia, serif; font-size: 34px; font-weight: 600; letter-spacing: -0.01em; }
     .brand img { width: 44px; height: 44px; }
-    h1 { font-family: "Newsreader", Georgia, serif; font-size: 80px; line-height: 1.05; color: #1b1d22; font-weight: 600; letter-spacing: -0.015em; margin: 0 0 24px; max-width: 1040px; }
-    p { font-size: 30px; line-height: 1.35; color: #606670; margin: 0; max-width: 900px; }
-    .foot { display: flex; justify-content: space-between; align-items: flex-end; font-size: 24px; color: #606670; }
-    .foot b { color: #2b44c7; font-weight: 600; }
-    .rule { position: absolute; left: 84px; right: 84px; top: 148px; height: 2px; background: #e2e1dc; }
+    .text { width: 530px; }
+    h1 { font-family: "Newsreader", Georgia, serif; font-size: 72px; line-height: 1.04; font-weight: 600; letter-spacing: -0.022em; margin: 0 0 22px; }
+    p { font-size: 23px; line-height: 1.42; color: #6B6964; margin: 0; }
+    .foot { font-size: 20px; color: #6B6964; }
+    .foot b { color: #1A1918; font-weight: 500; }
+    /* The app on its sheet, bleeding off the right and bottom edges. */
+    .sheet {
+      position: absolute; left: 640px; top: 72px; width: 780px; height: 620px;
+      background: #FFFFFF; border: 1px solid #E2E0DB; border-radius: 14px; overflow: hidden;
+      box-shadow: 0 12px 32px -16px rgba(26, 25, 24, 0.18), 0 1px 2px rgba(26, 25, 24, 0.06);
+    }
+    .sheet img { display: block; width: 1100px; height: auto; margin: -1px 0 0 -1px; }
   </style>
 </head>
 <body>
   <div class="card">
     <div class="brand"><img src="/assets/logo.png" alt="" />Selfnote</div>
-    <div class="rule"></div>
-    <div>
+    <div class="text">
       <h1>Your notes, on your server.</h1>
       <p>A self-hosted, open source Notion alternative: real-time collaboration that works offline, tasks, links, and AI on your own terms.</p>
     </div>
-    <div class="foot"><span>Free and open source · web, desktop and mobile</span><b>selfnote.fulvio.dev</b></div>
+    <div class="foot">Free and open source · <b>selfnote.fulvio.dev</b></div>
   </div>
+  <div class="sheet"><img src="/assets/shots/hero-light.png" alt="" /></div>
 </body>
 </html>
