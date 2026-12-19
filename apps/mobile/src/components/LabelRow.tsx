@@ -143,6 +143,10 @@ export function PageLabels({
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<LabelSuggestion[]>([]);
   const [suggesting, setSuggesting] = useState(false);
+  // What just happened, said inside the sheet: the app's toast is drawn under
+  // this Modal and would not be seen.
+  const [note, setNote] = useState<string | null>(null);
+  const report = (message: string) => (open ? setNote(message) : onError?.(message));
   // Manage mode: the label being renamed/deleted in the sheet.
   const [editing, setEditing] = useState<Label | null>(null);
   // Delete needs a second tap; any change of the label being edited disarms it.
@@ -175,7 +179,7 @@ export function PageLabels({
     try {
       setLabels(await api.setDocLabels(docId, ids));
     } catch {
-      onError?.("Couldn't update labels.");
+      report("Couldn't update labels.");
       void reload();
     }
   };
@@ -196,7 +200,7 @@ export function PageLabels({
       setLabels((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
       setEditing(null);
     } catch {
-      onError?.("Couldn't update the label.");
+      report("Couldn't update the label.");
     }
   };
 
@@ -209,11 +213,12 @@ export function PageLabels({
       setLabels((prev) => prev.filter((l) => l.id !== editing.id));
       setEditing(null);
     } catch {
-      onError?.("Couldn't delete the label.");
+      report("Couldn't delete the label.");
     }
   };
 
   const closeSheet = () => {
+    setNote(null);
     setEditing(null);
     onClose();
   };
@@ -227,12 +232,13 @@ export function PageLabels({
       await save([...labels.map((l) => l.id), label.id]);
       setQuery("");
     } catch {
-      onError?.("Couldn't create the label.");
+      report("Couldn't create the label.");
     }
   };
 
   const suggest = async () => {
     if (suggesting) return;
+    setNote(null);
     setSuggesting(true);
     try {
       const text = await getText();
@@ -240,9 +246,9 @@ export function PageLabels({
       const attached = new Set(labels.map((l) => l.name.toLowerCase()));
       const fresh = got.filter((s) => !attached.has(s.name.toLowerCase()));
       setSuggestions(fresh);
-      if (fresh.length === 0) onError?.("No new label suggestions.");
+      if (fresh.length === 0) report("No new label suggestions.");
     } catch {
-      onError?.("Couldn't get label suggestions.");
+      report("Couldn't get label suggestions.");
     } finally {
       setSuggesting(false);
     }
@@ -257,7 +263,7 @@ export function PageLabels({
       setSuggestions((prev) => prev.filter((x) => x.name !== s.name));
       void reload();
     } catch {
-      onError?.("Couldn't add the label.");
+      report("Couldn't add the label.");
     }
   };
 
@@ -306,6 +312,11 @@ export function PageLabels({
             </View>
           ) : null}
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
+            {note ? (
+              <Text style={styles.empty} accessibilityLiveRegion="polite">
+                {note}
+              </Text>
+            ) : null}
             {!editing && aiAvailable ? (
               <>
                 <SheetItem

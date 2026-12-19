@@ -1064,6 +1064,7 @@ export function editorHtml(theme: "light" | "dark"): string {
         };
         window.addEventListener("keydown", (e) => {
           if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+          if (e.target && e.target.id === "pagetitle") return;
           const key = String(e.key || "").toLowerCase();
           const isUndo = key === "z" && !e.shiftKey;
           const isRedo = (key === "z" && e.shiftKey) || (key === "y" && !e.shiftKey);
@@ -1648,9 +1649,8 @@ export function editorHtml(theme: "light" | "dark"): string {
       const pageIcon = document.getElementById("pageicon");
       const pageTitle = document.getElementById("pagetitle");
       const pageMeta = document.getElementById("pagemeta");
-      let titleTimer = null;
-      // Typed since the last titleChange: focusing and leaving the field must
-      // not rename, and Enter followed by blur must send one change, not two.
+      // Typed since the field was focused: focusing and leaving it must not
+      // rename, and a title from the app must not replace what is being typed.
       let titleDirty = false;
       let titleEditing = false;
       let canRename = false;
@@ -1661,16 +1661,17 @@ export function editorHtml(theme: "light" | "dark"): string {
         pageTitle.style.height = "0px";
         pageTitle.style.height = pageTitle.scrollHeight + "px";
       }
+      // Every change goes to the app as it is typed, composition included
+      // (Android keyboards compose every word). The app debounces the rename
+      // and sends the last value when the editor closes; a timer in here
+      // could not, because this document is destroyed with the screen.
       function commitTitle() {
-        if (titleTimer) { clearTimeout(titleTimer); titleTimer = null; }
         if (!titleDirty || !canRename) return;
-        titleDirty = false;
         send({ type: "titleChange", title: pageTitle.value.trim() });
       }
       function scheduleTitle() {
         titleDirty = true;
-        if (titleTimer) clearTimeout(titleTimer);
-        titleTimer = setTimeout(commitTitle, 800);
+        commitTitle();
       }
       // Enter in the title moves the caret to the start of the body.
       function enterBody() {
@@ -1686,7 +1687,7 @@ export function editorHtml(theme: "light" | "dark"): string {
         }
       }
       pageTitle.addEventListener("focus", () => { titleEditing = true; });
-      pageTitle.addEventListener("blur", () => { titleEditing = false; commitTitle(); });
+      pageTitle.addEventListener("blur", () => { titleEditing = false; commitTitle(); titleDirty = false; });
       pageTitle.addEventListener("keydown", (e) => {
         if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); enterBody(); }
       });
@@ -1705,8 +1706,6 @@ export function editorHtml(theme: "light" | "dark"): string {
         const typedEnter = flat !== v && e.inputType !== "insertFromPaste";
         if (flat !== v) pageTitle.value = typedEnter ? flat.trimEnd() : flat;
         fitTitle();
-        // Not mid-composition: the page would briefly take the unconfirmed text.
-        if (e.isComposing) { titleDirty = true; return; }
         scheduleTitle();
         if (typedEnter) enterBody();
       });
@@ -1756,6 +1755,7 @@ export function editorHtml(theme: "light" | "dark"): string {
           if (pageTitle.value !== t) pageTitle.value = t;
         }
         fitTitle();
+        try { document.fonts.ready.then(fitTitle); } catch {}
         if (page.icon) {
           pageIcon.textContent = String(page.icon);
           pageIcon.hidden = false;

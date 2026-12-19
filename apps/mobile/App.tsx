@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -1717,6 +1718,7 @@ function EditorScreen({
           onBack={onBack}
         />
         <View style={styles.center}>
+          <Text style={styles.loadingTitle}>{doc.title}</Text>
           <Text style={styles.error}>{error}</Text>
         </View>
       </View>
@@ -1733,6 +1735,7 @@ function EditorScreen({
           onBack={onBack}
         />
         <View style={styles.center}>
+          <Text style={styles.loadingTitle}>{doc.title}</Text>
           <ActivityIndicator color={colors.accent} />
         </View>
       </View>
@@ -1866,27 +1869,89 @@ function ConnectedEditor({
    * auto-naming because the title no longer matches what it last set.
    */
   const titleInFlight = useRef(false);
-  const titlePending = useRef<string | null>(null);
+  const titlePending = useRef<{ text: string; quiet: boolean } | null>(null);
+  // A typed title that could not be saved, waiting for its next try.
+  const titleRetry = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const editorOpen = useRef(true);
   const sendTitle = useCallback(
-    (text: string) => {
+    (text: string, quiet: boolean, attempt = 0) => {
+      if (titleRetry.current) {
+        clearTimeout(titleRetry.current.timer);
+        titleRetry.current = null;
+      }
       titleInFlight.current = true;
+      let failed = false;
       api
         .updateDocument(doc.id, { title: text })
         .then(() => {
           if (titlePending.current === null) onRenamed(doc.id, text);
         })
-        .catch((e: unknown) => toast(friendly(e)))
+        .catch((e: unknown) => {
+          failed = true;
+          // Naming from the first heading runs after every pause in typing, so
+          // it fails quietly; a typed title says so once, not on every retry.
+          if (!quiet && attempt === 0) toast(friendly(e));
+        })
         .finally(() => {
           titleInFlight.current = false;
           const next = titlePending.current;
           titlePending.current = null;
-          if (next !== null) sendTitle(next);
+          if (next !== null) sendTitle(next.text, next.quiet);
+          else if (failed && !quiet && editorOpen.current && attempt < 12) {
+            // The field still shows the typed title, so keep trying to save it.
+            titleRetry.current = {
+              text,
+              timer: setTimeout(() => sendTitle(text, false, attempt + 1), 10000),
+            };
+          }
         });
     },
     [doc.id, onRenamed, toast],
   );
   const docTitle = useRef(doc.title);
   docTitle.current = doc.title;
+  // A title typed by hand stops the naming from the first heading, whether or
+  // not its rename has reached the server yet.
+  const userTitled = useRef(false);
+  // The latest title from the page head, waiting out its debounce.
+  const titleDraft = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const flushTitle = useCallback(() => {
+    const draft = titleDraft.current;
+    if (!draft) return;
+    clearTimeout(draft.timer);
+    titleDraft.current = null;
+    if (titleInFlight.current) titlePending.current = { text: draft.text, quiet: false };
+    else if (draft.text !== docTitle.current) sendTitle(draft.text, false);
+    else if (titleRetry.current) {
+      // Typed back to the saved title: nothing is left to retry.
+      clearTimeout(titleRetry.current.timer);
+      titleRetry.current = null;
+    }
+  }, [sendTitle]);
+  const flushTitleRef = useRef(flushTitle);
+  flushTitleRef.current = flushTitle;
+  const sendTitleRef = useRef(sendTitle);
+  sendTitleRef.current = sendTitle;
+  // Leaving the page or the app sends what was typed: Back unmounts this
+  // screen (and the WebView with it) without a blur.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s !== "active") flushTitleRef.current();
+    });
+    return () => {
+      sub.remove();
+      editorOpen.current = false;
+      const hadDraft = titleDraft.current !== null;
+      flushTitleRef.current();
+      const retry = titleRetry.current;
+      if (!hadDraft && retry) {
+        // One last try for a title that never got through.
+        clearTimeout(retry.timer);
+        titleRetry.current = null;
+        sendTitleRef.current(retry.text, false, 99);
+      }
+    };
+  }, []);
   /*
    * The title in the page head was edited: rename the page with the same
    * call as a rename from the list, one request at a time (sendTitle). A
@@ -1895,21 +1960,26 @@ function ConnectedEditor({
   const renameFromTitle = useCallback(
     (text: string) => {
       if (!canWrite) return;
-      const next = text.trim() || "Untitled";
+      const typed = text.trim();
+      userTitled.current = typed !== "";
       autoName.current = null;
-      if (titleInFlight.current) titlePending.current = next;
-      else if (next !== docTitle.current) sendTitle(next);
+      if (titleDraft.current) clearTimeout(titleDraft.current.timer);
+      titleDraft.current = {
+        text: typed || "Untitled",
+        timer: setTimeout(() => flushTitleRef.current(), 600),
+      };
     },
-    [canWrite, sendTitle],
+    [canWrite],
   );
   const autoTitle = useCallback(
     (text: string) => {
       const current = docTitle.current;
       if (!canWrite || text === current) return;
+      if (userTitled.current || titleDraft.current) return;
       if (current !== "Untitled" && current !== autoName.current) return;
       autoName.current = text;
-      if (titleInFlight.current) titlePending.current = text;
-      else sendTitle(text);
+      if (titleInFlight.current) titlePending.current = { text, quiet: true };
+      else sendTitle(text, true);
     },
     [canWrite, sendTitle],
   );
@@ -2705,6 +2775,8 @@ const makeStyles = (colors: Palette, type: TypeRoles) =>
   // Covers the mounted screen rather than replacing it (see the tab switcher).
   overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.paper },
   error: { ...type.body, color: colors.danger },
+  // The page's own name while its editor loads: the bar only names the parent.
+  loadingTitle: { ...type.title, color: colors.ink, textAlign: "center", marginBottom: spacing.lg },
   // Clear of the FAB: its height plus the 16 under it and 16 of air above.
   listPad: { ...layout.column, paddingBottom: sizing.fab + spacing.lg * 2 },
   offlineBanner: {
