@@ -477,12 +477,14 @@ textarea {
   white-space: nowrap;
 }
 .tint-chip-x {
-  display: none;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
+  /* Collapsed, not display: none, so the keyboard can still reach it. */
+  width: 0;
   height: 16px;
-  margin-right: -4px;
+  overflow: hidden;
+  opacity: 0;
   padding: 0;
   border: none;
   border-radius: 4px;
@@ -492,7 +494,9 @@ textarea {
 }
 .tint-chip:hover .tint-chip-x,
 .tint-chip-x:focus-visible {
-  display: inline-flex;
+  width: 16px;
+  margin-right: -4px;
+  opacity: 1;
 }
 .tint-chip-x:hover {
   background: color-mix(in srgb, currentColor 14%, transparent);
@@ -1517,7 +1521,6 @@ kbd,
   border: 1px solid var(--hairline);
   border-radius: var(--radius-sheet);
   box-shadow: var(--shadow-sheet);
-  container: sheet / inline-size;
 }
 
 /* ---------------- sheet toolbar (48, no line under it) ---------------- */
@@ -1761,6 +1764,12 @@ kbd,
   gap: 2px;
   font: 400 12.5px/1.35 var(--font-sans);
   z-index: 2;
+  max-height: calc(100% - 88px - 24px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.outline > * {
+  flex: none;
 }
 .outline-title {
   margin-bottom: 6px;
@@ -1790,11 +1799,6 @@ kbd,
 .outline-item.current {
   color: var(--ink);
   font-weight: 500;
-}
-@container sheet (max-width: 1099px) {
-  .outline {
-    display: none;
-  }
 }
 
 /* ---------------- the document (W7) ---------------- */
@@ -4396,6 +4400,11 @@ kbd,
 @media (hover: none) {
   .row-actions {
     display: flex;
+  }
+  .tint-chip-x {
+    width: 16px;
+    margin-right: -4px;
+    opacity: 1;
   }
   .label-add-btn,
   .label-suggest-btn {

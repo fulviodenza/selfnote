@@ -46,6 +46,7 @@ import { TaskControls } from "./TaskControls";
 import { PresenceChips } from "./Presence";
 import { Icon, type IconName } from "./Icon";
 import type { Task } from "./api";
+import { groupFor } from "./tasks";
 import { computeMove, descendantIds, type DropPlacement } from "@selfnote/core";
 import tokens from "@selfnote/core/tokens.json";
 
@@ -241,14 +242,15 @@ function AppRoot() {
   const [settings, setSettings] = useState<SettingsSection | null>(null);
   // Labels are shown unless switched off (the sidebar's Labels toggle). In v2
   // colour belongs to the user's things, labels among them, so they are on by
-  // default; a device that switched them off keeps that choice.
+  // default. The key is new: the old one ("selfnote_labels_shown") held "0" on
+  // every device that had never chosen, so it cannot tell a choice from a default.
   const [labelsShown, setLabelsShown] = useState<boolean>(
-    () => localStorage.getItem("selfnote_labels_shown") !== "0",
+    () => localStorage.getItem("selfnote_labels") !== "off",
   );
   // The open page's sync state, mirrored to the sidebar footer.
   const [syncStatus, setSyncStatus] = useState<ConnectionStatus | null>(null);
   useEffect(() => {
-    localStorage.setItem("selfnote_labels_shown", labelsShown ? "1" : "0");
+    localStorage.setItem("selfnote_labels", labelsShown ? "on" : "off");
   }, [labelsShown]);
 
   /*
@@ -1700,7 +1702,23 @@ function Sidebar({
         </span>
       </div>
 
-      <div className="sidebar-scroll">
+      <div
+        className="sidebar-scroll"
+        /*
+         * Blank space under the sections is a drop target for "no parent" too:
+         * the tree is only as tall as its rows, so its own blank strip is thin.
+         */
+        onDragOver={(e) => {
+          if (!dragId || e.target !== e.currentTarget) return;
+          e.preventDefault();
+          setDropHint({ id: null, at: "inside" });
+        }}
+        onDrop={(e) => {
+          if (!dragId || e.target !== e.currentTarget) return;
+          e.preventDefault();
+          dropOn(null, "inside");
+        }}
+      >
         <nav className="sidebar-section" aria-label="Navigation">
           <button className="search-field" onClick={onOpenSearch} title={`Search (${MOD}K)`}>
             <Icon name="search" size={15} />
@@ -2321,23 +2339,33 @@ function PageTitle({
   const [draft, setDraft] = useState(stored);
   const editing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Typed since the last rename was sent. Focusing and leaving the field must
+  // not rename (a stored title may be untrimmed), and Enter followed by blur
+  // must send one rename, not two.
+  const dirty = useRef(false);
+  const latest = useRef(stored);
   // A rename from elsewhere (the tree, another device) shows up here, but never
   // over what is being typed.
   useEffect(() => {
     if (!editing.current) setDraft(stored);
   }, [stored]);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
   const commit = (value: string) => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
+    if (!dirty.current) return;
+    dirty.current = false;
     const next = value.trim();
     if ((next || "Untitled") !== doc.title) onRename(doc.id, next);
   };
+  // Closing the tab inside the debounce gives no blur: send what was typed.
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+  useEffect(
+    () => () => {
+      if (timer.current) commitRef.current(latest.current);
+    },
+    [],
+  );
   // The heading wraps, so the field grows with it.
   const fit = useCallback(() => {
     const el = inputRef.current;
@@ -2375,11 +2403,25 @@ function PageTitle({
         onChange={(e) => {
           const v = e.target.value.replace(/\s*\n\s*/g, " ");
           setDraft(v);
+          latest.current = v;
+          dirty.current = true;
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = null;
+          // Not mid-composition: the page would briefly take the unconfirmed text.
+          if ((e.nativeEvent as InputEvent).isComposing) return;
+          timer.current = setTimeout(() => commit(v), 800);
+        }}
+        onCompositionEnd={(e) => {
+          const v = e.currentTarget.value.replace(/\s*\n\s*/g, " ");
+          latest.current = v;
+          dirty.current = true;
           if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(() => commit(v), 800);
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+          // 229: WebKit reports the Enter that confirms an IME candidate after
+          // compositionend, with isComposing already false.
+          if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
             e.preventDefault();
             if (canRename) commit(draft);
             onEnter();
@@ -2417,6 +2459,17 @@ function Outline({
   // A clicked entry stays current while its smooth scroll runs, and after it
   // when the page cannot scroll that far (a heading near the end).
   const pinnedUntil = useRef(0);
+  // Room for it beside the column: hidden on a sheet narrower than about 1100.
+  const [roomy, setRoomy] = useState(true);
+  useEffect(() => {
+    const root = scrollRef.current;
+    if (!root) return;
+    const measure = () => setRoomy(root.clientWidth >= 1100);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(root);
+    return () => ro.disconnect();
+  }, [scrollRef]);
 
   useEffect(() => {
     const root = scrollRef.current;
@@ -2473,11 +2526,18 @@ function Outline({
     return () => root.removeEventListener("scroll", onScroll);
   }, [items, scrollRef, refsCount]);
 
-  if (items.length < 2) return null;
+  if (items.length < 2 || !roomy) return null;
   const go = (el: Element | null, key: string) => {
+    const root = scrollRef.current;
+    if (!root || !el) return;
     pinnedUntil.current = Date.now() + 1000;
     setCurrent(key);
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // Scroll the page's own scroller. scrollIntoView would also scroll the
+    // sheet (overflow: hidden is still scrollable by script) and push the
+    // toolbar out of reach.
+    const top = el.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - 24;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    root.scrollTo({ top, behavior: calm ? "auto" : "smooth" });
   };
   return (
     <nav className="outline" aria-label="On this page">
@@ -2565,16 +2625,15 @@ function DueChips({
         const next = [];
         for (const t of tasks) {
           const el = col.querySelector<HTMLElement>(
-            `.bn-block-outer[data-id="${t.block_id}"] .bn-block-content[data-content-type="checkListItem"]`,
+            `.bn-block-outer[data-id="${CSS.escape(t.block_id!)}"] > .bn-block > .bn-block-content[data-content-type="checkListItem"]`,
           );
           if (!el || el.getAttribute("data-checked") === "true") continue;
           const r = el.getBoundingClientRect();
           const line = parseFloat(getComputedStyle(el).lineHeight) || 31;
           const pad = parseFloat(getComputedStyle(el).paddingTop) || 0;
           const due = new Date(t.due_at!);
-          const overdue = t.due_all_day
-            ? new Date(due.getFullYear(), due.getMonth(), due.getDate() + 1) <= now
-            : due < now;
+          // The same rule as the Tasks view: due earlier today is still "Today".
+          const overdue = groupFor(t, now) === "overdue";
           next.push({
             id: t.id,
             top: r.top - c.top + pad + (line - 22) / 2,
@@ -2905,8 +2964,14 @@ function EditorPaneInner({
     setTask(null);
   };
 
+  const userTitled = useRef(false);
+  const renameFromTitle = (id: string, title: string) => {
+    userTitled.current = title.trim() !== "";
+    if (titleTimer.current) clearTimeout(titleTimer.current);
+    onRename(id, title);
+  };
   const onFirstHeadingChange = (text: string) => {
-    if (doc.title !== "Untitled") return;
+    if (doc.title !== "Untitled" || userTitled.current) return;
     if (titleTimer.current) clearTimeout(titleTimer.current);
     titleTimer.current = setTimeout(() => onAutoTitle(text), 600);
   };
@@ -3032,7 +3097,7 @@ function EditorPaneInner({
             <PageTitle
               doc={doc}
               canRename={mode === "rw"}
-              onRename={onRename}
+              onRename={renameFromTitle}
               onEnter={enterBody}
               inputRef={titleRef}
             />
@@ -3045,16 +3110,11 @@ function EditorPaneInner({
                 aiAvailable={!!ai?.available}
                 editor={editor as unknown as Parameters<typeof LabelBar>[0]["editor"]}
               />
-              <span className="page-meta-text">Edited {relativeTime(doc.updated_at)}</span>
+              {/* No "Edited" time: updated_at moves on rename and move, not on writing. */}
               {refsCount > 0 && (
-                <>
-                  <span className="page-meta-sep" aria-hidden>
-                    ·
-                  </span>
-                  <span className="page-meta-text">
-                    {refsCount} linked page{refsCount === 1 ? "" : "s"}
-                  </span>
-                </>
+                <span className="page-meta-text">
+                  {refsCount} linked page{refsCount === 1 ? "" : "s"}
+                </span>
               )}
             </div>
             {task && (
