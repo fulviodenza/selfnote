@@ -213,8 +213,8 @@ the sides, 24 on a narrow sheet.
   "Untitled" shows an empty title with that placeholder.
 - **Meta row**, 16 under the title and 34 above the body, Inter 12.5
   `inkSoft`: the page's labels as tint chips (22 high, radius 6, 12 / 500),
-  "Edited <relative time>", and "<n> linked pages" when other pages link
-  here. Add label and Suggest appear at the end on hover. A page that is a
+  and "<n> linked pages" when other pages link here. There is no "Edited"
+  time: the stored updated time moves on rename and move, not on writing. Add label and Suggest appear at the end on hover. A page that is a
   task shows its task controls on a quiet line under it.
 - **On this page**: an outline fixed at the sheet's right (88 under the top
   of the scroller, right 28, 150 wide), Inter 12.5, from the document's H1 to
