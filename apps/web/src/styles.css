@@ -61,7 +61,7 @@
   --radius-full: 999px;
   --radius-sheet: 14px;
 
-  --font-serif: Newsreader, Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+  --font-serif: "Newsreader Opsz", Newsreader, Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 
@@ -1666,6 +1666,7 @@ kbd,
   padding: 28px var(--column-pad) 96px;
 }
 .column.doc {
+  position: relative;
   max-width: calc(var(--column-doc) + 2 * var(--column-pad));
   padding-top: 60px;
 }
@@ -1722,11 +1723,16 @@ kbd,
 .page-meta .label-bar {
   display: contents;
 }
+/* The quiet add and suggest buttons go last, so hidden they leave no gap. */
+.page-meta .label-add,
+.page-meta .label-suggest-btn,
+.page-meta .label-suggestions,
+.page-meta .label-error {
+  order: 2;
+}
 .page-meta-text {
   white-space: nowrap;
 }
-.page-meta .label-add + .page-meta-text,
-.page-meta .label-suggest-btn + .page-meta-text,
 .page-meta .tint-chip + .page-meta-text {
   margin-left: 6px;
 }
@@ -1862,9 +1868,14 @@ kbd,
   line-height: 1.68;
   color: var(--ink-body);
 }
+/* BlockNote sets 1.5 on every block; the body is 1.68. */
+.bn-container .bn-default-styles .bn-block-outer {
+  line-height: 1.68;
+}
 /* Headings: serif 600 in ink. H1 32, H2 27 (40 above, 10 below), H3 21
  * (34 above, 12 below). The margins go on the block, BlockNote's unit. */
 .bn-editor [data-content-type="heading"] {
+  padding-top: 3px;
   font-weight: 600;
   color: var(--ink);
   scroll-margin-top: 24px;
@@ -1883,18 +1894,16 @@ kbd,
   --level: 21px;
   line-height: 1.35;
 }
+/* Net of the 3px BlockNote pads every block with, above and below. */
 .bn-editor .bn-block-outer:has(> .bn-block > [data-content-type="heading"][data-level="1"]),
-.bn-editor .bn-block-outer:has(> .bn-block > [data-content-type="heading"]:not([data-level])) {
-  margin-top: 40px;
-  margin-bottom: 10px;
-}
+.bn-editor .bn-block-outer:has(> .bn-block > [data-content-type="heading"]:not([data-level])),
 .bn-editor .bn-block-outer:has(> .bn-block > [data-content-type="heading"][data-level="2"]) {
-  margin-top: 40px;
-  margin-bottom: 10px;
+  margin-top: 34px;
+  margin-bottom: 4px;
 }
 .bn-editor .bn-block-outer:has(> .bn-block > [data-content-type="heading"][data-level="3"]) {
-  margin-top: 34px;
-  margin-bottom: 12px;
+  margin-top: 28px;
+  margin-bottom: 6px;
 }
 .bn-editor .bn-block-group > .bn-block-outer:first-child {
   margin-top: 0;
@@ -1939,10 +1948,34 @@ kbd,
   color: var(--marker-ink);
 }
 /* To-dos: the 18 box, done text in ink soft with a faint line through. */
+.bn-container .bn-editor .bn-block-content[data-content-type="checkListItem"] {
+  padding: 5px 0;
+}
 .bn-editor [data-content-type="checkListItem"] > div:first-child {
   display: flex;
   align-items: center;
+  height: auto;
+  min-height: 31px;
   margin-inline-end: 12px;
+}
+/* A to-do's due date at the right end of its line (DueChips in App.tsx):
+ * an accent wash chip, or rose "Overdue". Lines keep clear of it. */
+.due-chip {
+  position: absolute;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--t-bg, var(--accent-wash));
+  color: var(--t-ink, var(--ink-body));
+  font: 500 12px/1 var(--font-sans);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.has-due .bn-block-content[data-content-type="checkListItem"] .bn-inline-content {
+  padding-right: 84px;
 }
 .bn-editor [data-content-type="checkListItem"][data-checked="true"] .bn-inline-content {
   color: var(--ink-soft);
@@ -1950,7 +1983,7 @@ kbd,
   text-decoration-color: var(--ink-faint);
 }
 /* Quote: a 2px ink rule, italic 23/1.45 in ink. */
-.bn-editor [data-content-type="quote"],
+.bn-editor [data-content-type="quote"] blockquote,
 .bn-editor blockquote {
   margin: 0;
   padding: 2px 0 2px 22px;
@@ -1965,8 +1998,9 @@ kbd,
 }
 /* Code block: a sunken well with a soft line, radius 12, its language over
  * the code in Inter. Copy is a ghost button the editor adds on hover. */
-.bn-editor [data-content-type="codeBlock"] {
+.bn-container .bn-editor .bn-block-content[data-content-type="codeBlock"] {
   position: relative;
+  margin: 4px 0;
   padding: 34px 18px 16px;
   border: 1px solid var(--hairline-soft);
   border-radius: 12px;
@@ -1985,24 +2019,20 @@ kbd,
 .bn-editor [data-content-type="codeBlock"][data-language]::before {
   content: attr(data-language);
 }
-.bn-editor [data-content-type="codeBlock"] > div:first-child:not(pre) {
-  position: absolute;
-  top: 4px;
-  left: 12px;
-}
-.bn-editor [data-content-type="codeBlock"] select {
+.bn-container .bn-editor [data-content-type="codeBlock"] > div > select {
+  top: 6px;
+  left: 14px;
   height: 24px;
   padding: 0 4px;
-  border: none;
   border-radius: 6px;
-  background: transparent;
   color: var(--ink-soft);
   font: 400 12px/1 var(--font-sans);
+  opacity: 1;
 }
 .bn-editor [data-content-type="codeBlock"]:has(select)::before {
   content: none;
 }
-.bn-editor [data-content-type="codeBlock"] pre {
+.bn-container .bn-editor [data-content-type="codeBlock"] > pre {
   margin: 0;
   padding: 0;
   border: none;

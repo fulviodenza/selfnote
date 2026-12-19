@@ -343,19 +343,44 @@ const TINT_SOLIDS: Record<string, TintName> = {
 };
 
 /**
+ * The tint nearest a stored colour by hue, or null for a colour that says
+ * nothing (not a hex, or too grey to have a hue).
+ */
+function tintForHue(hex: string): TintName | null {
+  const m = /^#?([0-9a-f]{6})$/.exec(hex);
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) / 255;
+  const g = ((n >> 8) & 255) / 255;
+  const b = (n & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  if (d < 0.12) return null;
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  if (h < 15 || h >= 320) return "rose";
+  if (h < 65) return "amber";
+  if (h < 165) return "green";
+  if (h < 250) return "blue";
+  return "violet";
+}
+
+/**
  * A label's tint, the same on web and mobile (docs/DESIGN.md, label tints).
- * Labels do carry a stored colour, but every label so far has the server's
- * default (the old cobalt), so the stored colour only wins when it names a
- * tint ("violet") or is one of the tint solids. Otherwise the tint comes from
- * a stable hash of the name (FNV-1a over the trimmed, lowercased name), so
- * "Project" and "project" match and nothing has to be saved.
+ * Labels carry a stored colour (the server cycles a palette when none is
+ * given): a tint name ("violet") or a tint solid maps straight back, and any
+ * other colour takes the tint nearest it by hue. A grey (the palette has a
+ * slate) or a missing colour says nothing, so that label takes a tint from a
+ * stable hash of its name (FNV-1a over the trimmed, lowercased name), and
+ * nothing has to be saved.
  */
 export function labelTint(label: { name: string; color?: string | null }): TintName {
   const stored = label.color?.trim().toLowerCase();
   if (stored) {
     if ((TINT_NAMES as readonly string[]).includes(stored)) return stored as TintName;
-    const bySolid = TINT_SOLIDS[stored];
-    if (bySolid) return bySolid;
+    const known = TINT_SOLIDS[stored] ?? tintForHue(stored);
+    if (known) return known;
   }
   const name = label.name.trim().toLowerCase();
   let h = 0x811c9dc5;

@@ -2497,6 +2497,116 @@ function Outline({
   );
 }
 
+/** "Today", "Tomorrow", a weekday within the week, else "26 Jan". */
+function dueLabel(due: Date, now: Date): string {
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(due) - day(now)) / 86400000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if (days > 1 && days < 7) return due.toLocaleDateString(undefined, { weekday: "short" });
+  return due.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+/**
+ * Due dates on the page's to-dos (W7): a chip at the right end of each line
+ * that is an open inline task with a due date, an accent wash chip, or rose
+ * "Overdue" once it is past due. Read from the page's tasks (GET
+ * /documents/:id/tasks); drawn over the editor, never inside its DOM.
+ */
+function DueChips({
+  docId,
+  columnRef,
+  onAny,
+}: {
+  docId: string;
+  columnRef: React.RefObject<HTMLDivElement | null>;
+  /** Whether any chip is showing, so the column can keep their lines clear. */
+  onAny: (any: boolean) => void;
+}) {
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [chips, setChips] = useState<Array<{ id: string; top: number; right: number; label: string; overdue: boolean }>>([]);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      api
+        .listDocTasks(docId)
+        .then((ts) => alive && setTasks(ts.filter((t) => t.block_id && t.due_at && t.status !== "done")))
+        .catch(() => undefined);
+    void load();
+    // A date set in Tasks shows up when you come back to the page.
+    window.addEventListener("focus", load);
+    return () => {
+      alive = false;
+      window.removeEventListener("focus", load);
+    };
+  }, [docId]);
+
+  useEffect(() => {
+    const col = columnRef.current;
+    if (!col || tasks.length === 0) {
+      setChips([]);
+      return;
+    }
+    let raf = 0;
+    const place = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const c = col.getBoundingClientRect();
+        const now = new Date();
+        const next = [];
+        for (const t of tasks) {
+          const el = col.querySelector<HTMLElement>(
+            `.bn-block-outer[data-id="${t.block_id}"] .bn-block-content[data-content-type="checkListItem"]`,
+          );
+          if (!el || el.getAttribute("data-checked") === "true") continue;
+          const r = el.getBoundingClientRect();
+          const line = parseFloat(getComputedStyle(el).lineHeight) || 31;
+          const pad = parseFloat(getComputedStyle(el).paddingTop) || 0;
+          const due = new Date(t.due_at!);
+          const overdue = t.due_all_day
+            ? new Date(due.getFullYear(), due.getMonth(), due.getDate() + 1) <= now
+            : due < now;
+          next.push({
+            id: t.id,
+            top: r.top - c.top + pad + (line - 22) / 2,
+            right: c.right - r.right,
+            label: overdue ? "Overdue" : dueLabel(due, now),
+            overdue,
+          });
+        }
+        setChips(next);
+      });
+    };
+    place();
+    const mo = new MutationObserver(place);
+    mo.observe(col, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["data-checked"] });
+    const ro = new ResizeObserver(place);
+    ro.observe(col);
+    return () => {
+      cancelAnimationFrame(raf);
+      mo.disconnect();
+      ro.disconnect();
+    };
+  }, [tasks, columnRef]);
+
+  useEffect(() => onAny(chips.length > 0), [chips.length, onAny]);
+
+  return (
+    <>
+      {chips.map((c) => (
+        <span
+          key={c.id}
+          className={cls("due-chip", c.overdue && "tint-rose overdue")}
+          style={{ top: c.top, right: c.right }}
+        >
+          {c.label}
+        </span>
+      ))}
+    </>
+  );
+}
+
 function EditorPane(props: EditorPaneProps) {
   const { doc } = props;
   const [token, setToken] = useState<string | null>(null);
@@ -2679,7 +2789,9 @@ function EditorPaneInner({
   // The title field and the scroller the outline watches.
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const columnRef = useRef<HTMLDivElement | null>(null);
   const [refsCount, setRefsCount] = useState(0);
+  const [hasDue, setHasDue] = useState(false);
   // Enter in the title: the caret goes to the start of the body.
   const enterBody = () => {
     const ed = editor as unknown as {
@@ -2901,7 +3013,8 @@ function EditorPaneInner({
             }
           }}
         >
-          <div className="column doc">
+          <div ref={columnRef} className={cls("column doc", hasDue && "has-due")}>
+            <DueChips docId={doc.id} columnRef={columnRef} onAny={setHasDue} />
             <AiProposalBanner
               docId={doc.id}
               refreshKey={proposalRefresh}
