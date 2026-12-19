@@ -11,9 +11,12 @@
  * point at a Playwright entry file when the package is not resolvable from
  * here (for example /path/to/node_modules/playwright/index.mjs).
  *
- * The account should hold a few pages with links and tasks; the screenshots
- * open "Weekly plan" (hero), "Ideas inbox" (slash menu), Tasks and Graph, and
- * fall back to the first page in the tree when a name is missing. Page icons
+ * The account should hold a few pages with links and tasks. The screenshots
+ * open "Website relaunch" (the hero, with "Weekly plan" and "Focaccia" open as
+ * tabs), Tasks, Graph, and "Website relaunch" again for the slash menu under
+ * its to-do list; a missing name falls back to the first page in the tree. The
+ * demo seed gives that page label chips, a callout, to-dos with due dates, a
+ * quote and a code block, which is what the website means to show. Page icons
  * are stripped from API responses on the way in, because emoji depend on the
  * fonts of the machine that captures them. No page content is changed: before
  * the slash menu is typed, the script stops passing the page's own sync
@@ -46,7 +49,8 @@ const out = join(dirname(fileURLToPath(import.meta.url)), "..", "assets", "shots
 mkdirSync(out, { recursive: true });
 
 const HERO = { width: 1280, height: 800 };
-const ROW = { width: 880, height: 640 };
+const ROW = { width: 880, height: 720 };
+const HERO_PAGE = "Website relaunch";
 const pause = (page, ms) => page.waitForTimeout(ms);
 
 /** Replace every string `icon` field in a JSON value with null. */
@@ -89,13 +93,16 @@ async function signIn(page) {
   });
   await page.goto(appUrl + "/");
   // A server address saved ahead skips the desktop-style onboarding that a
-  // bare 127.0.0.1 origin would show.
-  await page.evaluate((u) => localStorage.setItem("selfnote.server", u), appUrl);
+  // bare 127.0.0.1 origin would show. No saved tabs: the shots open their own.
+  await page.evaluate((u) => {
+    localStorage.setItem("selfnote.server", u);
+    localStorage.setItem("selfnote_tabs", "[]");
+  }, appUrl);
   await page.reload();
   await page.fill("input[type=email]", email);
   await page.fill("input[type=password]", password);
   await page.click("button[type=submit]");
-  await page.waitForSelector(".row", { timeout: 20000 });
+  await page.waitForSelector(".tree .row", { timeout: 60000 });
   await pause(page, 800);
 }
 
@@ -105,17 +112,19 @@ async function showSidebar(page) {
   const nav = page.locator('.nav-row:has-text("Tasks")');
   if (await nav.isVisible()) return;
   await page.locator('[aria-label="Show sidebar"]').first().click();
-  await nav.waitFor({ state: "visible" });
+  await nav.waitFor({ state: "visible", timeout: 20000 });
   await pause(page, 400);
 }
 
+/** Open a page from the tree by its exact name. */
 async function openPage(page, title) {
   await showSidebar(page);
-  const row = page.locator(`.row:has-text("${title}")`).first();
+  const exact = new RegExp("^" + title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$");
+  const row = page.locator(".tree .row").filter({ has: page.locator(".row-title", { hasText: exact }) }).first();
   if (await row.count()) await row.click();
-  else await page.locator(".row").first().click();
-  await page.waitForSelector(".bn-editor", { timeout: 15000 });
-  await pause(page, 1200);
+  else await page.locator(".tree .row").first().click();
+  await page.waitForSelector(".bn-editor", { timeout: 60000 });
+  await pause(page, 1500);
 }
 
 async function openView(page, name) {
@@ -142,12 +151,14 @@ try {
   for (const theme of ["light", "dark"]) {
     const ctx = await browser.newContext({ viewport: HERO, deviceScaleFactor: 2, colorScheme: theme });
     const page = await ctx.newPage();
+    page.setDefaultTimeout(60000);
     await signIn(page);
 
-    // Hero: a page open in the full shell, with a few tabs.
-    await openPage(page, "Website relaunch kickoff");
-    await openPage(page, "Focaccia");
+    // Hero: the showcase page in the full shell (sidebar, tabs, the sheet with
+    // its title, label chips and callout), with two more pages open as tabs.
     await openPage(page, "Weekly plan");
+    await openPage(page, "Focaccia");
+    await openPage(page, HERO_PAGE);
     await settle(page);
     await shoot(page, "hero", theme);
 
@@ -161,29 +172,61 @@ try {
     const flat = page.locator('.seg-btn:has-text("2D")');
     if (await flat.count()) await flat.click();
     await pause(page, 3000);
+    // The layout settles small in the middle of the sheet; three wheel steps
+    // (1.1 each) toward the canvas centre let it fill the frame.
+    const canvas = await page.locator("canvas.graph-canvas").first().boundingBox();
+    if (canvas) {
+      await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+      for (let i = 0; i < 3; i++) {
+        await page.mouse.wheel(0, -100);
+        await pause(page, 150);
+      }
+      await pause(page, 600);
+    }
     await settle(page);
     await shoot(page, "graph", theme);
 
-    // Writing: the slash menu on a new line at the end of a short page.
-    await openPage(page, "Ideas inbox");
+    // Writing: the slash menu on a new to-do under the page's first to-do list,
+    // with the heading above it, the due chips beside it and the blocks below.
+    await openPage(page, HERO_PAGE);
     frozen = true;
-    // A click could land inside a link; put the caret after the last word instead.
-    await page.locator(".bn-editor").focus();
-    await page.evaluate(() => {
+    // Bring the to-do list (and the heading above it) to the top of the sheet.
+    // Run again right before typing, after the caret is placed, so the menu has
+    // room to open downwards.
+    const toList = () => page.evaluate(() => {
+      const blocks = [...document.querySelectorAll('.bn-editor [data-content-type="heading"], .bn-editor [data-content-type="checkListItem"]')];
+      const first = blocks.findIndex((b) => b.dataset.contentType === "checkListItem");
+      const heading = blocks.slice(0, Math.max(first, 0)).reverse().find((b) => b.dataset.contentType === "heading");
+      (heading ?? blocks[first])?.scrollIntoView({ block: "start" });
+    });
+    await toList();
+    await pause(page, 600);
+    // Click just past the last word of the list's last item (or of the page,
+    // when it has no to-do), then End: the caret lands at the end of that line
+    // without clicking into a link or a due chip.
+    const spot = await page.evaluate(() => {
+      const items = [...document.querySelectorAll('.bn-editor [data-content-type="checkListItem"]')];
+      let target = null;
+      for (let i = 0; i < items.length; i++) {
+        target = items[i];
+        const next = target.closest(".bn-block-outer")?.nextElementSibling;
+        if (!next?.querySelector(':scope > .bn-block > [data-content-type="checkListItem"]')) break;
+      }
       const ps = document.querySelectorAll(".bn-editor .bn-inline-content");
-      const last = ps[ps.length - 1];
+      const last = target?.querySelector(".bn-inline-content") ?? ps[ps.length - 1];
       const range = document.createRange();
       range.selectNodeContents(last);
-      range.collapse(false);
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
+      const rects = range.getClientRects();
+      const r = rects[rects.length - 1] ?? last.getBoundingClientRect();
+      return { x: r.right - 2, y: r.top + r.height / 2 };
     });
-    await pause(page, 200);
+    await page.mouse.click(spot.x, spot.y);
+    await page.keyboard.press("End");
+    await pause(page, 400);
     await page.keyboard.press("Enter");
     await page.keyboard.type("/");
-    await page.waitForSelector(".bn-suggestion-menu", { timeout: 5000 });
-    await pause(page, 500);
+    await page.waitForSelector(".bn-suggestion-menu", { timeout: 15000 });
+    await pause(page, 600);
     await page.mouse.move(2, ROW.height - 2);
     await shoot(page, "write", theme);
 
