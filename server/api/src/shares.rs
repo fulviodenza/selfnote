@@ -25,9 +25,9 @@ pub struct CreateShare {
     pub expires_in_days: Option<i64>,
 }
 
-/// The link a recipient opens. Absolute when the instance has a public share
-/// address (`SHARE_BASE_URL`); otherwise relative, and the client joins it to
-/// the server it is connected to.
+/// The link a recipient opens. Absolute when the instance has a public address
+/// (`SHARE_BASE_URL`); otherwise relative, and the client joins it to the
+/// server it is connected to.
 fn share_url(base: Option<&str>, id: Uuid) -> String {
     match base {
         Some(base) => format!("{base}/shared/{id}"),

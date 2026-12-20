@@ -32,10 +32,11 @@ api:
   replicas: 2
   image: selfnote-api
   port: 4445
-  # Public address that serves /shared/<id>, e.g. "https://notes.example.com".
-  # Set it when the app itself is opened on another address (a VPN or LAN name)
-  # so copied share links carry the address recipients can reach. Empty: links
-  # use the address each client is connected to.
+  # Public address that serves shared notes, e.g. "https://notes.example.com"
+  # (scheme and host only). Set it when the app itself is opened on another
+  # address (a VPN or LAN name): share links and uploaded files then carry the
+  # address recipients can reach. Empty: both use the address each client is
+  # connected to.
   shareBaseUrl: ""
   resources:
     requests: { cpu: 100m, memory: 128Mi }

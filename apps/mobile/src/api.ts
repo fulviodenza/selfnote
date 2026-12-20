@@ -644,7 +644,8 @@ export const api = {
     const { url } = (await res.json()) as { url: string };
     // The server returns "/api/files/<id>" relative to the web origin; the
     // WebView isn't served from that origin, so absolutize against the API
-    // base (which already ends in /api).
+    // base (which already ends in /api). An instance with a public address
+    // (SHARE_BASE_URL) returns an absolute URL, kept as is.
     return url.startsWith("/api/") ? `${base}${url.slice(4)}` : url;
   },
 

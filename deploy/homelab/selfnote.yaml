@@ -101,7 +101,8 @@ spec:
             - { name: API_ADDR, value: "0.0.0.0:4445" }
             - { name: ROOM_TTL, value: "28800" } # 8h — outlasts editing sessions
             # Only when the app is opened on a private address and shared notes
-            # are published on another one: copied share links use this address.
+            # are published on another one: share links and uploaded files use
+            # this address.
             # - { name: SHARE_BASE_URL, value: "https://selfnote.example.com" }
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: selfnote-app, key: DATABASE_URL } }

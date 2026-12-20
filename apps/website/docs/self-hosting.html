@@ -129,9 +129,14 @@
         <li><code>/ws/</code> with WebSocket upgrade: live sync, opened with that token.</li>
       </ul>
       <p>Then set <code>SHARE_BASE_URL</code> on the API (<code>api.shareBaseUrl</code> in the
-      Helm chart) to the public address, for example <code>https://notes.example.com</code>.
-      Every client then copies share links on that address, whichever address the app itself
-      was opened on. Update the mobile app along with the server when you turn this on.</p>
+      Helm chart) to the public address, for example <code>https://notes.example.com</code>:
+      scheme and host only, with no path. Every client then copies share links on that
+      address, whichever address the app itself was opened on, and files you upload are
+      stored in the note on it too, so the images in a shared note load for the person you
+      sent it to. Update the mobile app along with the server when you turn this on.</p>
+      <p>Images added from the desktop or mobile app before the setting was on keep the
+      address that app was connected to at the time. If that address is private, add them
+      again to make them visible in a shared note.</p>
 
     </article>
   </div>
