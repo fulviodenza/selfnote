@@ -63,6 +63,7 @@ import {
   deriveFromBase,
   chosenServer,
   forgetServer,
+  shareLink,
 } from "./server";
 import { closeDesktopWindow, isDesktop, setDesktopTitle } from "./desktop";
 import { SettingsDialog, type SettingsSection, type ThemeChoice } from "./Settings";
@@ -2141,7 +2142,7 @@ function ShareContent({ docId }: { docId: string }) {
   }, [docId]);
   useEffect(load, [load]);
 
-  const urlFor = (s: { id: string }) => `${window.location.origin}/shared/${s.id}`;
+  const urlFor = (s: { url: string }) => shareLink(s.url);
 
   const copy = async (s: ShareAnalytics) => {
     await navigator.clipboard?.writeText(urlFor(s)).catch(() => undefined);

@@ -70,6 +70,7 @@ Lists every share link for a document with its analytics. This is the analytics 
 }
 ```
   - `last_viewed_at` is `null` if never viewed. `expires_at` is `null` if the link never expires.
+  - `url` is relative (`/shared/uuid`) by default and the client joins it to the server it is connected to. When the API runs with `SHARE_BASE_URL` it is absolute on that address (`https://notes.example.com/shared/uuid`) and clients use it as is (#154).
   - Sorted by `created_at` descending.
 - **Errors:** `401` (missing/invalid token), `403` (viewer or non-member), `404` (document does not exist).
 

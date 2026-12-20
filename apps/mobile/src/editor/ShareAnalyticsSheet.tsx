@@ -35,8 +35,13 @@ function shareOrigin(): string {
   return getSettings().apiUrl.replace(/\/api\/?$/, "");
 }
 
-/** Absolute share URL from a server-relative `url` (e.g. "/shared/uuid"). */
+/**
+ * The link to hand to someone. The API returns an absolute `url` when the
+ * instance has a public share address (SHARE_BASE_URL); that one is used as is.
+ * A relative one (e.g. "/shared/uuid") is joined to the server in Settings.
+ */
 function absoluteShareUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
   return `${shareOrigin()}${url}`;
 }
 
