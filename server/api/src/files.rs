@@ -21,6 +21,18 @@ pub struct UploadQuery {
     pub doc_id: Option<Uuid>,
 }
 
+/// The URL a client stores in the note for an uploaded file. Relative by
+/// default, and the client joins it to the server it talks to. On an instance
+/// with a public address (`SHARE_BASE_URL`) it is absolute on that address:
+/// the URL ends up inside the note, and someone opening the note through a
+/// share link has to be able to load it.
+fn file_url(base: Option<&str>, id: Uuid) -> String {
+    match base {
+        Some(base) => format!("{base}/api/files/{id}"),
+        None => format!("/api/files/{id}"),
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct UploadedFile {
     pub id: Uuid,
@@ -82,7 +94,7 @@ pub async fn upload(
 
         return Ok(Json(UploadedFile {
             id: row.0,
-            url: format!("/api/files/{}", row.0),
+            url: file_url(state.share_base_url.as_deref(), row.0),
         }));
     }
 
@@ -165,4 +177,25 @@ pub async fn download(State(state): State<AppState>, Path(id): Path<Uuid>) -> Ap
         HeaderValue::from_static("public, max-age=31536000, immutable"),
     );
     Ok(resp)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::file_url;
+    use uuid::Uuid;
+
+    #[test]
+    fn file_url_is_relative_without_a_public_address() {
+        let id = Uuid::nil();
+        assert_eq!(file_url(None, id), format!("/api/files/{id}"));
+    }
+
+    #[test]
+    fn file_url_is_absolute_on_the_public_address() {
+        let id = Uuid::nil();
+        assert_eq!(
+            file_url(Some("https://notes.example.com"), id),
+            format!("https://notes.example.com/api/files/{id}"),
+        );
+    }
 }

@@ -25,6 +25,16 @@ pub struct CreateShare {
     pub expires_in_days: Option<i64>,
 }
 
+/// The link a recipient opens. Absolute when the instance has a public address
+/// (`SHARE_BASE_URL`); otherwise relative, and the client joins it to the
+/// server it is connected to.
+fn share_url(base: Option<&str>, id: Uuid) -> String {
+    match base {
+        Some(base) => format!("{base}/shared/{id}"),
+        None => format!("/shared/{id}"),
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct ShareInfo {
     pub id: Uuid,
@@ -72,7 +82,7 @@ pub async fn create(
         id: row.0,
         doc_id,
         mode: mode.to_string(),
-        url: format!("/shared/{}", row.0),
+        url: share_url(state.share_base_url.as_deref(), row.0),
         view_count: 0,
         last_viewed_at: None,
     }))
@@ -161,13 +171,13 @@ type ShareRow = (
     DateTime<Utc>,
 );
 
-fn share_analytics(row: ShareRow) -> ShareAnalytics {
+fn share_analytics(row: ShareRow, base: Option<&str>) -> ShareAnalytics {
     let (id, doc_id, mode, view_count, last_viewed_at, expires_at, created_at) = row;
     ShareAnalytics {
         id,
         doc_id,
         mode,
-        url: format!("/shared/{id}"),
+        url: share_url(base, id),
         view_count,
         last_viewed_at,
         expires_at,
@@ -205,7 +215,10 @@ pub async fn list(
     .await?;
 
     Ok(Json(ShareListResponse {
-        shares: rows.into_iter().map(share_analytics).collect(),
+        shares: rows
+            .into_iter()
+            .map(|row| share_analytics(row, state.share_base_url.as_deref()))
+            .collect(),
     }))
 }
 
@@ -234,5 +247,26 @@ pub async fn analytics(
         _ => return Err(AppError::Forbidden),
     }
 
-    Ok(Json(share_analytics(row)))
+    Ok(Json(share_analytics(row, state.share_base_url.as_deref())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::share_url;
+    use uuid::Uuid;
+
+    #[test]
+    fn share_url_is_relative_without_a_public_address() {
+        let id = Uuid::nil();
+        assert_eq!(share_url(None, id), format!("/shared/{id}"));
+    }
+
+    #[test]
+    fn share_url_is_absolute_on_the_public_address() {
+        let id = Uuid::nil();
+        assert_eq!(
+            share_url(Some("https://notes.example.com"), id),
+            format!("https://notes.example.com/shared/{id}"),
+        );
+    }
 }

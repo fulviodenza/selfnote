@@ -67,6 +67,18 @@ export function apiBase(): string {
   return b ? `${b}/api` : "/api";
 }
 
+/**
+ * The link to hand to someone for a share. The API returns an absolute `url`
+ * when the instance has a public share address (SHARE_BASE_URL); that one is
+ * used as is. A relative `url` is joined to the server this client talks to:
+ * the saved server on desktop (whose own origin is tauri://, which opens
+ * nowhere), the page origin in a browser.
+ */
+export function shareLink(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${savedBase() ?? location.origin}${url}`;
+}
+
 /** Sync WebSocket URL — derived from origin in the browser, absolute when configured. */
 export function syncUrl(): string {
   const b = savedBase();

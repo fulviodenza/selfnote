@@ -680,7 +680,8 @@ export const api = {
     const { url } = (await res.json()) as { url: string };
     // The server returns "/api/files/<id>" relative to the web origin. In the
     // browser that resolves through nginx; on desktop (configured absolute
-    // base) it must be absolutized against the API base.
+    // base) it must be absolutized against the API base. An instance with a
+    // public address (SHARE_BASE_URL) returns an absolute URL, kept as is.
     return url.startsWith("/api/") && API_BASE !== "/api"
       ? `${API_BASE}${url.slice(4)}`
       : url;

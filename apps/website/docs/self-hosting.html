@@ -118,6 +118,26 @@
       pointed at the web Service is a good zero-open-ports option for a homelab. Terminate TLS
       at your edge; room tokens and personal access tokens travel in headers.</p>
 
+      <h3>Keeping the app private and only shared notes public</h3>
+      <p>You can keep the whole app on a private address (a VPN or LAN name) and publish
+      shared notes on a second, public one. Point the public address at a reverse proxy that
+      forwards only what a visitor needs and answers 404 for the rest:</p>
+      <ul>
+        <li><code>GET /shared/&lt;id&gt;</code> and <code>GET /assets/</code>: the page and its bundle.</li>
+        <li><code>GET /api/shares/&lt;id&gt;</code>: turns the link into a token for that one note.</li>
+        <li><code>GET /api/files/&lt;id&gt;</code>: images and attachments in the note.</li>
+        <li><code>/ws/</code> with WebSocket upgrade: live sync, opened with that token.</li>
+      </ul>
+      <p>Then set <code>SHARE_BASE_URL</code> on the API (<code>api.shareBaseUrl</code> in the
+      Helm chart) to the public address, for example <code>https://notes.example.com</code>:
+      scheme and host only, with no path. Every client then copies share links on that
+      address, whichever address the app itself was opened on, and files you upload are
+      stored in the note on it too, so the images in a shared note load for the person you
+      sent it to. Update the mobile app along with the server when you turn this on.</p>
+      <p>Images added from the desktop or mobile app before the setting was on keep the
+      address that app was connected to at the time. If that address is private, add them
+      again to make them visible in a shared note.</p>
+
     </article>
   </div>
 </div>
