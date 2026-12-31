@@ -20,7 +20,9 @@ secrets:
   # database credentials are managed by the CloudNativePG cluster secret
 
 sync:
-  replicas: 2
+  # Live updates and presence are process-local. Only scale out with routing
+  # that sends every participant in a room to the same sync server.
+  replicas: 1
   image: selfnote-sync
   port: 4444
   requireAuth: true
