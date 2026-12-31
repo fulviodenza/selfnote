@@ -8,6 +8,7 @@
  *   3. offline-merge (CRDT)  — B edits while disconnected, both converge on reconnect
  *
  * Requires the sync server running (SYNC_URL, default ws://localhost:4444/ws).
+ * Set SYNC_PEER_URL to route B to another replica for a live fan-out check.
  * Exits non-zero on any failure so it can gate CI.
  */
 import * as Y from "yjs";
@@ -27,9 +28,11 @@ async function until(fn, timeout = 5000, step = 50) {
   return false;
 }
 
-function connect() {
+function connect(url = URL) {
   const doc = new Y.Doc();
-  const provider = new WebsocketProvider(URL, ROOM, doc, {
+  const provider = new WebsocketProvider(url, ROOM, doc, {
+    // Same-process clients must only exchange updates through the server.
+    disableBc: true,
     WebSocketPolyfill: WS,
     connect: true,
   });
@@ -46,7 +49,8 @@ console.log(`sync server: ${URL}`);
 console.log(`room:        ${ROOM}\n`);
 
 const a = connect();
-const b = connect();
+const b = connect(process.env.SYNC_PEER_URL ?? URL);
+console.log("peer server:", process.env.SYNC_PEER_URL ?? URL);
 
 const connected = await until(() => a.provider.wsconnected && b.provider.wsconnected);
 check("both clients connect", connected);
@@ -56,6 +60,8 @@ if (!connected) finish();
 a.doc.getText("t").insert(0, "hello");
 const propagated = await until(() => b.doc.getText("t").toString() === "hello");
 check("edit on A propagates to B", propagated, `B sees "${b.doc.getText("t").toString()}"`);
+
+if (!propagated) finish();
 
 // 2. late joiner receives existing state from the server's authoritative copy
 const c = connect();
