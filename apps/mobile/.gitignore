@@ -2,3 +2,4 @@
 /screenshots
 # The demo account password it generates on first run
 /scripts/fixtures/demo-credentials.json
+/src/editor/vaultBundle.js

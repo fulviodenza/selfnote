@@ -89,6 +89,7 @@ export type PageAction = "labels" | "task" | "makeTask";
 
 export interface WebViewEditorProps {
   connection: DocConnection;
+  encrypted?: boolean;
   user: EditorUser;
   /** Current document id — the summarize target and the picker's own note. */
   docId: string;
@@ -133,6 +134,7 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
   function WebViewEditor(
     {
       connection,
+      encrypted = false,
       user,
       docId,
       workspaceId,
@@ -311,6 +313,10 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
       } catch {
         return;
       }
+      if (encrypted) {
+        if (msg.type === "linkNoteQuery") return post({ type: "linkNoteResults", requestId: msg.requestId, docs: [] });
+        if (["linksChanged", "aiSummarize", "askAi", "console"].includes(msg.type ?? "")) return;
+      }
       if (msg.type === "ready") {
         post({
           type: "init",
@@ -440,7 +446,7 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
     // change — a new source would reload the WebView; live switches instead
     // arrive via the "config" message above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const html = useMemo(() => editorHtml(theme), []);
+    const html = useMemo(() => encrypted ? (require("./vaultBundle") as string).replace('data-theme="light"', `data-theme="${theme}"`) : editorHtml(theme), [encrypted]);
 
     /*
      * The document boots with the right `data-theme`, but that only governs the
@@ -462,7 +468,8 @@ export const WebViewEditor = forwardRef<EditorHandle, WebViewEditorProps>(
         originWhitelist={["*"]}
         source={{ html }}
         onMessage={onMessage}
-        webviewDebuggingEnabled
+        incognito={encrypted}
+        webviewDebuggingEnabled={!encrypted && __DEV__}
         style={{ flex: 1, backgroundColor: surface }}
         containerStyle={{ backgroundColor: surface }}
       />
