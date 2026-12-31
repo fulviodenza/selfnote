@@ -714,6 +714,7 @@ function AppRoot() {
       {showSearch && workspaceId && (
         <SearchModal
           key={vaults.state}
+          startInVault={!!activeVaultTab}
           workspaceId={workspaceId}
           onOpenPage={openDoc}
           onClose={() => setShowSearch(false)}

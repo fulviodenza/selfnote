@@ -99,7 +99,7 @@ export function useVaultSession(authed: boolean) {
     }, 15_000);
     const refresh = () => {
       if (s.state === "unlocked") void s.refresh().catch(() => undefined);
-      else if (s.state === "locked") void s.load().catch(() => undefined);
+      else if (s.state === "locked" || s.state === "loading") void s.load().catch(() => undefined);
     };
     const slow = setInterval(refresh, 60_000);
     const onKey = (e: KeyboardEvent) => {
@@ -118,12 +118,14 @@ export function useVaultSession(authed: boolean) {
     window.addEventListener("pointerdown", active, true);
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
     return () => {
       clearInterval(idle);
       clearInterval(slow);
       window.removeEventListener("pointerdown", active, true);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
     };
   }, [authed]);
 }

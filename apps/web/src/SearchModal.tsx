@@ -45,16 +45,18 @@ function snippetHtml(snippet: string): string {
 }
 
 export function SearchModal({
+  startInVault,
   workspaceId,
   onOpenPage,
   onClose,
 }: {
+  startInVault: boolean;
   workspaceId: string;
   onOpenPage: (id: string) => void;
   onClose: () => void;
 }) {
   const store = useVaults();
-  const [privateOnly, setPrivateOnly] = useState(false);
+  const [privateOnly, setPrivateOnly] = useState(startInVault && store.state === "unlocked");
   const unlocked = store.state === "unlocked";
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResults>(EMPTY);
@@ -68,6 +70,7 @@ export function SearchModal({
 
   // Recently viewed pages in this workspace, shown while the query is empty.
   useEffect(() => {
+    if (privateOnly) return;
     let alive = true;
     api
       // Recents span workspaces; ask for plenty and keep this one's first 8.
@@ -77,12 +80,13 @@ export function SearchModal({
     return () => {
       alive = false;
     };
-  }, [workspaceId]);
+  }, [workspaceId, privateOnly]);
 
   // Debounced search; stale responses are dropped.
   useEffect(() => {
     const q = query.trim();
     if (!q || (privateOnly && !unlocked)) {
+      setBusy(false);
       setResults(EMPTY);
       setSelected(0);
       return;
@@ -115,6 +119,7 @@ export function SearchModal({
   const showRecents = !query.trim();
   const items: Item[] = useMemo(() => {
     if (showRecents) {
+      if (privateOnly) return [];
       return recents.map((r) => ({ kind: "page" as const, id: r.id, title: r.title, icon: r.icon }));
     }
     return [
@@ -128,7 +133,7 @@ export function SearchModal({
         snippet: t.snippet,
       })),
     ];
-  }, [results, recents, showRecents]);
+  }, [results, recents, showRecents, privateOnly]);
 
   const activate = (item: Item) => {
     if (item.kind === "label") emitFilterLabel(item.label.id);
@@ -188,7 +193,7 @@ export function SearchModal({
         <input
           ref={inputRef}
           value={query}
-          placeholder="Search pages, labels and text…"
+          placeholder={privateOnly ? "Search unlocked vaults locally…" : "Search pages, labels and text…"}
           aria-label="Search"
           onChange={(e) => setQuery(e.target.value)}
         />

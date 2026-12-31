@@ -82,6 +82,7 @@ export class VaultDocConnection {
   private current: Status = "connecting";
   private synced = false;
   private destroyed = false;
+  private cacheRead = false;
   private denied = false;
   private ready = false;
   /** Everything up to this sequence is in the doc. */
@@ -202,7 +203,9 @@ export class VaultDocConnection {
     const cache = this.opts.cache;
     if (!cache) return;
     const sealed = await cache.get(this.cacheKey);
-    if (!sealed || this.destroyed) return;
+    if (this.destroyed) return;
+    this.cacheRead = true;
+    if (!sealed) return;
     try {
       const d = decoding.createDecoder(this.opts.keys().open("cache", this.opts.docId, sealed));
       const lastSeq = decoding.readVarUint(d);
@@ -227,7 +230,9 @@ export class VaultDocConnection {
 
   private async save() {
     const cache = this.opts.cache;
-    if (!cache) return;
+    // Closing a tab before get() resolves must not replace a pending offline
+    // draft with a fresh empty Y.Doc. Preserve it on read failures too.
+    if (!cache || !this.cacheRead) return;
     try {
       const e = encoding.createEncoder();
       encoding.writeVarUint(e, this.lastSeq);
