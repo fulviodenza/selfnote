@@ -728,6 +728,9 @@ export const api = {
   listShares: (docId: string) =>
     req<{ shares: ShareAnalytics[] }>(`/documents/${docId}/shares`),
 
+  revokeShare: (id: string) => req<void>(`/shares/${id}`, { method: "DELETE" }),
+  revokeAllShares: (docId: string) => req<void>(`/documents/${docId}/shares`, { method: "DELETE" }),
+
   /** Analytics for a single share link (owner/editor of its workspace). */
   shareAnalytics: (shareId: string) =>
     req<ShareAnalytics>(`/shares/${shareId}/analytics`),

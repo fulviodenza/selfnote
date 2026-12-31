@@ -114,22 +114,38 @@ async fn ws_handler(
 ) -> Response {
     // Authorize the join if room-token auth is enabled.
     let mut read_only = false;
+    let mut share = None;
     if server.cfg.require_auth {
         let token = params.get("token");
         match token.and_then(|t| {
             selfnote_common::verify::<RoomClaims>(t, &server.cfg.room_secret).ok()
         }) {
             Some(claims) if claims.doc == doc => {
+                if let Some(id) = claims.sub.strip_prefix("share:") {
+                    let Ok(id) = uuid::Uuid::parse_str(id) else {
+                        return StatusCode::UNAUTHORIZED.into_response();
+                    };
+                    if !server.cfg.store.share_active(&doc, id).await.unwrap_or(false) {
+                        return StatusCode::FORBIDDEN.into_response();
+                    }
+                    share = Some(id);
+                }
                 read_only = claims.mode == RoomMode::ReadOnly;
             }
             _ => return (StatusCode::UNAUTHORIZED, "invalid room token").into_response(),
         }
     }
 
-    ws.on_upgrade(move |socket| handle_socket(socket, doc, server, read_only))
+    ws.on_upgrade(move |socket| handle_socket(socket, doc, server, read_only, share))
 }
 
-async fn handle_socket(socket: WebSocket, doc_name: String, server: Shared, read_only: bool) {
+async fn handle_socket(
+    socket: WebSocket,
+    doc_name: String,
+    server: Shared,
+    read_only: bool,
+    share: Option<uuid::Uuid>,
+) {
     let room = server.rooms.get_or_create(&doc_name);
     // Hydrate from storage before serving this client (runs once per room).
     room.ensure_loaded(server.cfg.store.as_ref(), &doc_name).await;
@@ -154,7 +170,27 @@ async fn handle_socket(socket: WebSocket, doc_name: String, server: Shared, read
         let _ = tx.send(a);
     }
 
-    while let Some(Ok(msg)) = stream.next().await {
+    // Keep the timer alive across incoming messages, including continuous edits.
+    let revoked = async {
+        if let Some(id) = share {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                if !server.cfg.store.share_active(&doc_name, id).await.unwrap_or(false) {
+                    return;
+                }
+            }
+        }
+        std::future::pending::<()>().await
+    };
+    tokio::pin!(revoked);
+    loop {
+        let msg = tokio::select! {
+            _ = &mut revoked => break,
+            next = stream.next() => match next {
+                Some(Ok(msg)) => msg,
+                _ => break,
+            },
+        };
         match msg {
             Message::Binary(data) => {
                 handle_message(&server, &room, conn_id, &doc_name, read_only, &tx, &data)

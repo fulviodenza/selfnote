@@ -14,6 +14,10 @@ use yrs::{Doc, ReadTxn, StateVector, Transact, Update};
 
 #[async_trait]
 pub trait Store: Send + Sync {
+    // Without a database we cannot validate a share after it has been issued.
+    async fn share_active(&self, _doc: &str, _share: Uuid) -> anyhow::Result<bool> {
+        Ok(false)
+    }
     /// Return the document's full state as a single merged v1 update, if any.
     async fn load(&self, doc_id: &str) -> anyhow::Result<Option<Vec<u8>>>;
     /// Append an update to the log.
@@ -66,6 +70,17 @@ fn merge_updates(snapshot: Option<&[u8]>, updates: &[Vec<u8>]) -> anyhow::Result
 
 #[async_trait]
 impl Store for PgStore {
+    async fn share_active(&self, doc: &str, share: Uuid) -> anyhow::Result<bool> {
+        Ok(sqlx::query_scalar(
+            "select exists(select 1 from shares where id = $1 and doc_id = $2
+             and (expires_at is null or expires_at > now()))",
+        )
+        .bind(share)
+        .bind(Uuid::parse_str(doc)?)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     async fn load(&self, doc_id: &str) -> anyhow::Result<Option<Vec<u8>>> {
         let Ok(id) = Uuid::parse_str(doc_id) else {
             return Ok(None); // non-UUID room (e.g. tests) → memory-only

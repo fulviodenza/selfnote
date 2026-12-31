@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Modal,
   Pressable,
@@ -60,6 +61,35 @@ export function ShareAnalyticsSheet({
   const [refreshing, setRefreshing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [revoking, setRevoking] = useState(false);
+  const busy = creating || revoking || refreshing || loading;
+  const revoke = (id?: string) => {
+    Alert.alert(
+      id ? "Revoke this link?" : "Revoke all links?",
+      "This disables access through the selected links and deletes their view history.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Revoke",
+          style: "destructive",
+          onPress: async () => {
+            setRevoking(true);
+            try {
+              if (id) await api.revokeShare(id);
+              else await api.revokeAllShares(docId);
+              setShares((prev) => id ? prev.filter((s) => s.id !== id) : []);
+              toast(id ? "Link revoked." : "All links revoked.");
+            } catch {
+              toast("Couldn’t revoke access. Refresh to check the links.");
+            } finally {
+              setRevoking(false);
+            }
+          },
+        },
+      ],
+    );
+  };
 
   // Fetch analytics on open (and via pull-to-refresh); no live polling.
   const load = useCallback(
@@ -134,7 +164,7 @@ export function ShareAnalyticsSheet({
               refreshControl={
                 <RefreshControl
                   refreshing={refreshing}
-                  onRefresh={() => load("refresh")}
+                  onRefresh={() => !busy && load("refresh")}
                   tintColor={colors.accent}
                 />
               }
@@ -143,11 +173,19 @@ export function ShareAnalyticsSheet({
                   {error ?? "No share links yet. Create one to start sharing this note."}
                 </Text>
               }
-              renderItem={({ item }) => <ShareRow share={item} onCopy={() => copy(item)} />}
+              renderItem={({ item }) => (
+                <View>
+                  <ShareRow share={item} onCopy={() => copy(item)} />
+                  <Button variant="destructive" label="Revoke link" disabled={busy} onPress={() => revoke(item.id)} />
+                </View>
+              )}
             />
           )}
 
-          <Button label="Create share link" onPress={create} loading={creating} />
+          {shares.length > 1 && (
+            <Button variant="destructive" label="Revoke all links" disabled={busy} onPress={() => revoke()} />
+          )}
+          <Button label="Create share link" onPress={create} loading={creating} disabled={busy} />
       </Sheet>
     </Modal>
   );

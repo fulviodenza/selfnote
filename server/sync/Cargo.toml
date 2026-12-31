@@ -7,7 +7,7 @@ license.workspace = true
 [dependencies]
 selfnote-common = { path = "../common" }
 axum = { version = "0.7", features = ["ws"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
 futures = "0.3"
 dashmap = "6"
 yrs = "0.21"

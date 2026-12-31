@@ -2142,6 +2142,22 @@ function ShareContent({ docId }: { docId: string }) {
   }, [docId]);
   useEffect(load, [load]);
 
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState(false);
+  const revoke = async (id: string) => {
+    setRevoking(true);
+    try {
+      if (id === "all") await api.revokeAllShares(docId);
+      else await api.revokeShare(id);
+      setShares((prev) => prev?.filter((s) => id !== "all" && s.id !== id) ?? []);
+    } catch {
+      setErr("Couldn’t revoke access. Reload to check the links.");
+    } finally {
+      setRevoking(false);
+      setConfirmId(null);
+    }
+  };
+
   const urlFor = (s: { url: string }) => shareLink(s.url);
 
   const copy = async (s: ShareAnalytics) => {
@@ -2174,11 +2190,21 @@ function ShareContent({ docId }: { docId: string }) {
     }
   };
 
+  const confirmation = (id: string) => (
+    <div role="group" aria-label="Confirm revocation">
+      <p>Disable {id === "all" ? "all links to this page" : "this link"} and delete the associated view history?</p>
+      <Button disabled={revoking} onClick={() => setConfirmId(null)}>Cancel</Button>
+      <Button variant="danger" disabled={revoking} onClick={() => revoke(id)}>
+        {revoking ? "Revoking…" : "Confirm revocation"}
+      </Button>
+    </div>
+  );
+
   return (
     <div className="share-pop">
       <div className="share-pop-head">
         <span className="share-pop-title">Share links</span>
-        <Button variant="primary" icon="link" onClick={create} disabled={creating}>
+        <Button variant="primary" icon="link" onClick={create} disabled={creating || !!confirmId || !shares || !!err}>
           {creating ? "Creating…" : "Create link"}
         </Button>
       </div>
@@ -2197,6 +2223,11 @@ function ShareContent({ docId }: { docId: string }) {
         </div>
       ) : (
         <div className="share-list">
+          {shares.length > 1 && (confirmId === "all" ? confirmation("all") : (
+            <Button variant="danger" disabled={creating || revoking} onClick={() => setConfirmId("all")}>
+              Revoke all links
+            </Button>
+          ))}
           {shares.map((s) => (
             <div className="share-row" key={s.id}>
               <div className="share-row-main">
@@ -2207,7 +2238,11 @@ function ShareContent({ docId }: { docId: string }) {
                   onFocus={(e) => e.target.select()}
                 />
                 <Button onClick={() => copy(s)}>{copiedId === s.id ? "Copied" : "Copy"}</Button>
+                <Button variant="danger" disabled={creating || revoking} onClick={() => setConfirmId(s.id)}>
+                  Revoke
+                </Button>
               </div>
+              {confirmId === s.id && confirmation(s.id)}
               <div className="share-stats">
                 <span className="share-mode">{s.mode === "rw" ? "Can edit" : "Can view"}</span>
                 <span title="Total views">
@@ -3201,7 +3236,7 @@ function EditorPaneInner({
 
       {share.open && (
         <Popover anchor={share.anchor} onClose={share.close} align="end" label="Share" width={400}>
-          <ShareContent docId={doc.id} />
+          <ShareContent key={doc.id} docId={doc.id} />
         </Popover>
       )}
 

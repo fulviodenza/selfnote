@@ -58,15 +58,7 @@ pub async fn create(
         _ => return Err(AppError::BadRequest("mode must be 'ro' or 'rw'".into())),
     };
 
-    let ws: Option<(Uuid,)> = sqlx::query_as("select workspace_id from documents where id = $1")
-        .bind(doc_id)
-        .fetch_optional(&state.pool)
-        .await?;
-    let workspace_id = ws.ok_or(AppError::NotFound)?.0;
-    match member_role(&state, workspace_id, user.id).await? {
-        Some(r) if r != "viewer" => {}
-        _ => return Err(AppError::Forbidden),
-    }
+    require_editor(&state, doc_id, user.id).await?;
 
     let expires: Option<DateTime<Utc>> = body.expires_in_days.map(|d| Utc::now() + Duration::days(d));
 
@@ -102,10 +94,11 @@ pub async fn resolve(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<ResolvedShare>> {
+    let mut tx = state.pool.begin().await?;
     let row: Option<(Uuid, String, Option<DateTime<Utc>>)> =
-        sqlx::query_as("select doc_id, mode, expires_at from shares where id = $1")
+        sqlx::query_as("select doc_id, mode, expires_at from shares where id = $1 for update")
             .bind(id)
-            .fetch_optional(&state.pool)
+            .fetch_optional(&mut *tx)
             .await?;
     let (doc_id, mode, expires) = row.ok_or(AppError::NotFound)?;
     if let Some(exp) = expires {
@@ -115,7 +108,6 @@ pub async fn resolve(
     }
 
     // Record exactly one view for this successful resolve.
-    let mut tx = state.pool.begin().await?;
     sqlx::query("insert into share_views (share_id) values ($1)")
         .bind(id)
         .execute(&mut *tx)
@@ -190,21 +182,57 @@ pub struct ShareListResponse {
     pub shares: Vec<ShareAnalytics>,
 }
 
+async fn require_editor(state: &AppState, doc_id: Uuid, user_id: Uuid) -> ApiResult<()> {
+    let ws: Option<(Uuid,)> = sqlx::query_as("select workspace_id from documents where id = $1")
+        .bind(doc_id)
+        .fetch_optional(&state.pool)
+        .await?;
+    let workspace_id = ws.ok_or(AppError::NotFound)?.0;
+    match member_role(state, workspace_id, user_id).await? {
+        Some(r) if r != "viewer" => {}
+        _ => return Err(AppError::Forbidden),
+    }
+    Ok(())
+}
+
+pub async fn revoke(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<axum::http::StatusCode> {
+    let doc_id: Uuid = sqlx::query_scalar("select doc_id from shares where id = $1")
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    require_editor(&state, doc_id, user.id).await?;
+    sqlx::query("delete from shares where id = $1")
+        .bind(id)
+        .execute(&state.pool)
+        .await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+pub async fn revoke_all(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(doc_id): Path<Uuid>,
+) -> ApiResult<axum::http::StatusCode> {
+    require_editor(&state, doc_id, user.id).await?;
+    sqlx::query("delete from shares where doc_id = $1")
+        .bind(doc_id)
+        .execute(&state.pool)
+        .await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
 /// List every share link for a document with its analytics. Owner/editor only.
 pub async fn list(
     State(state): State<AppState>,
     user: AuthUser,
     Path(doc_id): Path<Uuid>,
 ) -> ApiResult<Json<ShareListResponse>> {
-    let ws: Option<(Uuid,)> = sqlx::query_as("select workspace_id from documents where id = $1")
-        .bind(doc_id)
-        .fetch_optional(&state.pool)
-        .await?;
-    let workspace_id = ws.ok_or(AppError::NotFound)?.0;
-    match member_role(&state, workspace_id, user.id).await? {
-        Some(r) if r != "viewer" => {}
-        _ => return Err(AppError::Forbidden),
-    }
+    require_editor(&state, doc_id, user.id).await?;
 
     let rows: Vec<ShareRow> = sqlx::query_as(
         "select id, doc_id, mode, view_count, last_viewed_at, expires_at, created_at \
@@ -237,15 +265,7 @@ pub async fn analytics(
     .await?;
     let row = row.ok_or(AppError::NotFound)?;
 
-    let ws: Option<(Uuid,)> = sqlx::query_as("select workspace_id from documents where id = $1")
-        .bind(row.1)
-        .fetch_optional(&state.pool)
-        .await?;
-    let workspace_id = ws.ok_or(AppError::NotFound)?.0;
-    match member_role(&state, workspace_id, user.id).await? {
-        Some(r) if r != "viewer" => {}
-        _ => return Err(AppError::Forbidden),
-    }
+    require_editor(&state, row.1, user.id).await?;
 
     Ok(Json(share_analytics(row, state.share_base_url.as_deref())))
 }
