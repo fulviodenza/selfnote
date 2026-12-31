@@ -18,6 +18,7 @@ mod search;
 mod shares;
 mod state;
 mod tasks;
+mod vaults;
 mod workspaces;
 
 use std::net::SocketAddr;
@@ -77,6 +78,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/auth/refresh", post(auth::refresh))
         .route("/auth/tokens", get(auth::list_tokens).post(auth::create_token))
         .route("/auth/tokens/:id", delete(auth::delete_token))
+        .route("/vaults", get(vaults::list).post(vaults::create))
+        .route("/vaults/:id", get(vaults::get).put(vaults::save))
+        .route("/vaults/:id/members", post(vaults::invite))
         .route("/workspaces", get(workspaces::list).post(workspaces::create))
         .route("/workspaces/:id/members", post(workspaces::add_member))
         // Structured highlights from external clients (the eReader, a Kobo

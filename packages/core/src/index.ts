@@ -395,3 +395,5 @@ export function labelTint(label: { name: string; color?: string | null }): TintN
 export function tintForColor(color: string | null | undefined): TintName | null {
   return (color && TINT_SOLIDS[color.trim().toLowerCase()]) || null;
 }
+
+export * from "./vault";

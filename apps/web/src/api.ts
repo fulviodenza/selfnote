@@ -396,7 +396,7 @@ async function raw<T>(path: string, options: RequestInit = {}, auth = true): Pro
 }
 
 /** Authed request with one automatic refresh-and-retry on 401. */
-async function req<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function req<T>(path: string, options: RequestInit = {}): Promise<T> {
   try {
     return await raw<T>(path, options);
   } catch (e) {

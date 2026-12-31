@@ -38,6 +38,7 @@ export type IconName =
   | "git-branch"
   | "corner-up-left"
   | "paperclip"
+  | "lock"
   | "archive"
   | "trash-2"
   | "help-circle"
@@ -191,6 +192,7 @@ const PATHS: Record<IconName, ReactNode> = {
   paperclip: (
     <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
   ),
+  lock: <><rect x="4" y="10" width="16" height="12" rx="2" /><path d="M7 10V7a5 5 0 0 1 10 0v3" /></>,
   archive: (
     <>
       <path d="M21 8v13H3V8" />
