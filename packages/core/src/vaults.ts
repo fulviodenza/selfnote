@@ -784,7 +784,8 @@ export class VaultStore {
           Y.applyUpdate(doc, h.keys.open("update", docId, base64.decode(data)));
         }
       } catch (e) {
-        console.warn("[vault] could not read", docId, e);
+        // Do not advance the cursor past unreadable data or export an empty page.
+        throw new Error("Could not read all vault updates. Refresh the vault and retry.");
       }
       h.content.text.set(docId, fragmentText(doc.getXmlFragment("document-store")));
     }
@@ -793,11 +794,64 @@ export class VaultStore {
   }
 
   /** A page body as a Yjs state, read from the server (moving out, export). */
+  async exportStates(vaultId: string) {
+    const h = this.need(vaultId);
+    await this.pull(h);
+    if (this.need(vaultId) !== h) throw new Error("Vault changed during export.");
+    return new Map(Array.from(h.content.docs, ([id, doc]) => [id, Y.encodeStateAsUpdate(doc)]));
+  }
+
   async docState(vaultId: string, pageId: string): Promise<Uint8Array> {
     const h = this.need(vaultId);
     await this.pull(h);
     const doc = h.content.docs.get(pageId);
     return doc ? Y.encodeStateAsUpdate(doc) : new Uint8Array();
+  }
+
+  async putObject(vault: string, page: string, kind: "file" | "history", data: Uint8Array) {
+    if (data.length > 16 * 1024 * 1024 - 44) throw new Error("Vault objects must be smaller than 16 MB.");
+    const id = randomId();
+    const sealed = this.writable(vault).keys.seal(kind, page + "/" + id, data);
+    await this.opts.request("/vaults/" + vault + "/docs/" + page + "/objects", {
+      method: "POST", body: JSON.stringify({ id, kind, data: base64.encode(sealed) }),
+    });
+    return id;
+  }
+
+  async getObject(vault: string, page: string, kind: "file" | "history", id: string) {
+    const data = await this.opts.request<string>("/vaults/" + vault + "/docs/" + page + "/objects/" + id);
+    return this.need(vault).keys.open(kind, page + "/" + id, base64.decode(data));
+  }
+
+  history(vault: string, page: string) {
+    this.need(vault);
+    return this.opts.request<{id: string; created_at: string}[]>("/vaults/" + vault + "/docs/" + page + "/history");
+  }
+
+  async restoreCheckpoint(vault: string, page: string, id: string, live: VaultDocConnection) {
+    const data = await this.getObject(vault, page, "history", id);
+    const previous = new Y.Doc();
+    try {
+      Y.applyUpdate(previous, data);
+      const blocks = previous.getXmlFragment("document-store").toArray().map((b) => {
+        if (!(b instanceof Y.XmlElement || b instanceof Y.XmlText)) throw new Error("Unsupported checkpoint block.");
+        return b.clone();
+      });
+      // Merging an old state would keep newer edits. Replace the visible
+      // fragment in one shared transaction, after backing up its current state.
+      const current = Y.encodeStateVector(live.doc);
+      await this.putObject(vault, page, "history", Y.encodeStateAsUpdate(live.doc));
+      const latest = Y.encodeStateVector(live.doc);
+      if (!this.writable(vault).open.has(live) || latest.length !== current.length ||
+          !current.every((byte, i) => byte === latest[i])) {
+        throw new Error("The page changed while restoring. Check it and try again.");
+      }
+      live.doc.transact(() => {
+        live.fragment.delete(0, live.fragment.length);
+        live.fragment.insert(0, blocks);
+      });
+      await live.whenFlushed();
+    } finally { previous.destroy(); }
   }
 
   /** The plain text of every page of a vault, by page id. */

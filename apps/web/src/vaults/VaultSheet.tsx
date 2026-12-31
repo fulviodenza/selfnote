@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
 import { CollaborativeEditor, createImporter, type EditorUser } from "@selfnote/editor";
 import {
+  FRAGMENT_NAME,
   docFromUpdatesBase64,
   vaultError,
   type VaultDetail,
@@ -18,11 +19,7 @@ import { LOCK_CHOICES, lockMinutes, setLockMinutes, useVaults, type LockChoice }
 import { parseVaultTab, vaultTab, VAULTS_TAB } from "./tabs";
 import "./vaults.css";
 
-export function encode(bytes: Uint8Array) {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return btoa(s);
-}
+import { encode, exportVault, History, useVaultFiles } from "./data";
 
 export async function transferIn(store: VaultStore, id: string, page: Document) {
   if (
@@ -53,6 +50,16 @@ export async function transferOut(store: VaultStore, id: string, pageId: string,
     return;
   const state = await store.docState(id, pageId);
   if (!store.vault(id)) return;
+  if (state.length) {
+    const doc = new Y.Doc();
+    try {
+      Y.applyUpdate(doc, state);
+      if (doc.getXmlFragment(FRAGMENT_NAME).toString().includes("https://vault.invalid/"))
+        throw new Error("Export the vault or remove encrypted attachments before moving this page.");
+    } finally {
+      doc.destroy();
+    }
+  }
   const next = await api.createDocument(ws, null, p.title);
   if (state.length) await api.setContent(next.id, encode(state));
   if (p.icon) await api.updateDocument(next.id, { icon: p.icon });
@@ -278,6 +285,9 @@ function Home({ v, onOpen }: { v?: VaultView; onOpen: Props["onOpen"] }) {
                       {v.role} · {v.pages.filter((x) => !x.trashed).length} pages ·{" "}
                       {Math.ceil((detail?.bytes ?? 0) / 1024)} KB
                     </span>
+                    <Button disabled={!v.ready} icon="download" onClick={() => run(() => exportVault(s, v))}>
+                      Export Markdown
+                    </Button>
                     {v.role !== "viewer" && (
                       <Button
                         variant="primary"
@@ -467,6 +477,7 @@ function VaultEditor({ v, p, user, theme, onOpen }: Props & { v: VaultView; p: V
   const title = useRef<HTMLTextAreaElement>(null);
   const body = useRef<() => void>(() => {});
   const editable = v.role !== "viewer";
+  const files = useVaultFiles(s, v.id, p.id);
   useEffect(() => {
     const c = s.openDoc(v.id, p.id);
     let live = true;
@@ -485,17 +496,20 @@ function VaultEditor({ v, p, user, theme, onOpen }: Props & { v: VaultView; p: V
     <div className="view">
       <HeaderBar
         actions={
-          <Button icon="lock" onClick={() => s.lock()}>
-            Lock
-          </Button>
+          <>
+            {conn && <History s={s} vault={v.id} page={p.id} conn={conn} editable={editable} />}
+            <Button icon="lock" onClick={() => s.lock()}>
+              Lock
+            </Button>
+          </>
         }
       >
-        <Button variant="ghost" icon="shield" onClick={() => onOpen(vaultTab(v.id))}>
-          {v.name}
+        <Button className="vault-crumb" variant="ghost" icon="shield" onClick={() => onOpen(vaultTab(v.id))}>
+          <span>{v.name}</span>
         </Button>
         {p.parent_id && (
-          <Button variant="ghost" onClick={() => onOpen(vaultTab(v.id, p.parent_id!))}>
-            {v.pages.find((x) => x.id === p.parent_id)?.title || "Parent"}
+          <Button className="vault-crumb" variant="ghost" onClick={() => onOpen(vaultTab(v.id, p.parent_id!))}>
+            <span>{v.pages.find((x) => x.id === p.parent_id)?.title || "Parent"}</span>
           </Button>
         )}
         <span className="bar-count">
@@ -533,11 +547,15 @@ function VaultEditor({ v, p, user, theme, onOpen }: Props & { v: VaultView; p: V
                 user={user}
                 theme={theme}
                 editable={editable}
+                uploadFile={editable ? files.uploadFile : undefined}
+                resolveFileUrl={files.resolveFileUrl}
+                onAttachmentsChange={files.setFiles}
                 onEditorReady={(editor) => {
                   body.current = () => editor.focus();
                 }}
               />
             )}
+            {files.list}
             {v.pages
               .filter((x) => !x.trashed && x.parent_id === p.id)
               .map((x) => (
