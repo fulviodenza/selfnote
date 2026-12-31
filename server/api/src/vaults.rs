@@ -2,6 +2,7 @@
 //! the sealed bytes of its documents. It never sees a passphrase, a key, a
 //! name, a title or any content, so everything here is bookkeeping around
 //! opaque base64 and bytea. Integration tokens have no vault access.
+pub mod objects;
 use crate::auth::{AuthKind, AuthUser};
 use crate::error::{ApiResult, AppError};
 use crate::state::AppState;
@@ -296,7 +297,8 @@ pub async fn get(
         "select coalesce(sum(n), 0)::bigint, count(distinct doc_id) from (
            select doc_id, octet_length(data) as n from vault_updates where vault_id = $1
            union all
-           select doc_id, octet_length(data) from vault_snapshots where vault_id = $1) t",
+           select doc_id, octet_length(data) from vault_snapshots where vault_id = $1
+           union all select doc_id, octet_length(data) from vault_objects where vault_id = $1) t",
     )
     .bind(id)
     .fetch_one(&state.pool)
@@ -626,6 +628,8 @@ pub async fn delete_doc(
         return Err(bad("the tree cannot be deleted"));
     }
     let mut tx = state.pool.begin().await?;
+    sqlx::query("delete from vault_objects where vault_id = $1 and doc_id = $2")
+        .bind(id).bind(doc).execute(&mut *tx).await?;
     sqlx::query("delete from vault_updates where vault_id = $1 and doc_id = $2")
         .bind(id)
         .bind(doc)

@@ -4,8 +4,37 @@ A vault is a page tree that only its members can read. Names, titles, the
 shape of the tree and every page body are encrypted on the device before they
 sync. The server stores and relays bytes it cannot open.
 
-This page is the protocol and its limits. The user guide comes with the
-clients (issue #159).
+## Using a vault
+
+1. Open Vaults in the sidebar. Set a dedicated passphrase and store the recovery
+   key separately. Unlock with the same passphrase on your other devices.
+2. Create a vault and add nested pages using its own + button. Keep it personal
+   or invite other accounts in Members. Each invitee must first set up Vaults.
+   Viewers can read and copy pages. Editors can change content. Only the owner
+   manages membership. Compare fingerprints over a separate channel.
+3. On web and desktop, use the local vault option in Search. Lock from the
+   page header or with Ctrl/Cmd+Shift+L. Idle lock defaults to 15 minutes.
+   The encrypted device cache is best effort. Let edits sync before switching
+   devices or clearing browser storage.
+4. Import old text vaults as copies. Moving a single leaf page copies the
+   synced version and trashes the source. Normal page attachments, old links
+   and backups remain outside vault encryption. Moving out exposes content
+   to the workspace. Remove encrypted attachments first or use export.
+
+## Files, history and export on web and desktop
+
+Paste or drop files up to 15 MiB each. The editor stores opaque references
+inside the encrypted page and opens files locally. Removing a block does
+not delete its file because older versions can still reference it.
+
+History keeps body checkpoints for 30 days. Save one manually or let the
+editor try every five minutes after changes and on page close. These writes
+need a connection. Restoring saves the current body first and replaces the
+body for everyone. Titles and page locations are unchanged.
+
+Export Markdown downloads an **unencrypted ZIP** of synced, non-trashed
+pages and referenced files. Keep it somewhere safe. The export runs in
+memory and excludes history. Markdown may lose rich block formatting.
 
 ## Keys
 

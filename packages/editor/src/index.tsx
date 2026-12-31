@@ -148,6 +148,7 @@ export interface CollaborativeEditorProps {
    * "Upload" tab on image/file/video/audio blocks. Wire to POST /files.
    */
   uploadFile?: (file: File) => Promise<string>;
+  resolveFileUrl?: (url: string) => Promise<string>;
 }
 
 /**
@@ -306,6 +307,7 @@ export function CollaborativeEditor({
   onError,
   onAskAi,
   uploadFile,
+  resolveFileUrl,
 }: CollaborativeEditorProps) {
   // The editor's own box: the code block Copy button is positioned inside it.
   const hostRef = useRef<HTMLDivElement>(null);
@@ -324,6 +326,7 @@ export function CollaborativeEditor({
       // Captured at creation (the editor mounts per document), so hosts should
       // pass a callback that is valid for the editor's lifetime.
       ...(uploadFile ? { uploadFile } : {}),
+      ...(resolveFileUrl ? { resolveFileUrl } : {}),
     }),
   );
 
@@ -377,6 +380,11 @@ export function CollaborativeEditor({
   useEffect(() => {
     onEditorReady?.(editor as unknown as BlockNoteEditor);
   }, [editor, onEditorReady]);
+
+  // A sealed device cache may hydrate the document before the first change.
+  useEffect(() => {
+    if (resolveFileUrl) onAttachmentsChange?.(extractAttachments(editor.document));
+  }, [editor]);
 
   const handleChange = () => {
     const first = editor.document[0] as { type?: string; content?: unknown } | undefined;

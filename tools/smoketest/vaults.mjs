@@ -177,6 +177,19 @@ const doc1 = first.openDoc(vaultId, page);
 write(doc1, secrets.text);
 await doc1.whenFlushed();
 
+const fileBytes = new TextEncoder().encode(secrets.text);
+const fileId = await first.putObject(vaultId, page, "file", fileBytes);
+const checkpoint = await first.putObject(vaultId, page, "history", Y.encodeStateAsUpdate(doc1.doc));
+assert.equal((await first.history(vaultId, page))[0].id, checkpoint);
+await assert.rejects(first.getObject(vaultId, page, "history", fileId));
+await assert.rejects(first.getObject(vaultId, folder, "file", fileId), { status: 404 });
+write(doc1, "temporary text");
+await doc1.whenFlushed();
+await first.restoreCheckpoint(vaultId, page, checkpoint, doc1);
+assert(!read(doc1).includes("temporary text"));
+assert(read(doc1).includes(secrets.text));
+assert.equal((await first.history(vaultId, page)).length, 2);
+
 // A second device of the same person.
 const second = owner.device();
 await second.load();
@@ -264,6 +277,8 @@ await until("the shared tree", () => live(theirs, vaultId).length === 2);
 const doc3 = theirs.openDoc(vaultId, page);
 await until("the shared page", () => read(doc3).includes(secrets.text));
 
+assert.deepEqual(await theirs.getObject(vaultId, page, "file", fileId), fileBytes);
+await assert.rejects(theirs.putObject(vaultId, page, "file", fileBytes), /only view/);
 // A viewer cannot write: not through the client, and not past it.
 assert.throws(() => theirs.createPage(vaultId), /only view/);
 await assert.rejects(theirs.invite(vaultId, owner.email, "editor"), { status: 403 });
@@ -312,6 +327,8 @@ assert.equal(first.vault(vaultId).members, 1);
 await theirs.refresh();
 assert.equal(theirs.vault(vaultId), undefined, "the vault closes for a removed member");
 await assert.rejects(guest.request(path + "/content"), { status: 404 });
+await assert.rejects(guest.request(path + "/docs/" + page + "/objects/" + fileId), { status: 404 });
+assert.deepEqual(await first.getObject(vaultId, page, "file", fileId), fileBytes);
 // The second device still holds only the old key. A write under the new one
 // makes it fetch the new keys by itself.
 write(doc1, "after the rotation");

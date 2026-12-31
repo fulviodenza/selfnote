@@ -66,3 +66,24 @@
 .vault-root {
   font-weight: 550;
 }
+
+/* Reserve both actions even when the vault or parent has a long name. */
+.bar-identity:has(> .vault-crumb) {
+  overflow: hidden;
+  container-type: inline-size;
+}
+.bar-identity .vault-crumb {
+  min-width: 0;
+  overflow: hidden;
+}
+.vault-crumb > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@container (max-width: 460px) {
+  .vault-crumb + .vault-crumb { display: none; }
+}
+@container (max-width: 290px) {
+  .vault-crumb ~ .bar-count { display: none; }
+}

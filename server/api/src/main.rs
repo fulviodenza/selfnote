@@ -58,6 +58,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let state = AppState::from_env(pool)?;
+    tokio::spawn(vaults::objects::expire(state.pool.clone()));
 
     let app = Router::new()
         .route("/healthz", get(|| async { "ok" }))
@@ -94,6 +95,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/vaults/:id/rotate", post(vaults::rotate))
         .route("/vaults/:id/content", get(vaults::content))
         .route("/vaults/:id/docs/:doc", delete(vaults::delete_doc))
+        .route("/vaults/:id/docs/:doc/objects", post(vaults::objects::put)
+            .layer(axum::extract::DefaultBodyLimit::max(23 * 1024 * 1024)))
+        .route("/vaults/:id/docs/:doc/objects/:object", get(vaults::objects::get))
+        .route("/vaults/:id/docs/:doc/history", get(vaults::objects::history))
         .route("/vaults/:id/room-token", post(vaults::room_token))
         .route("/vaults-v1", get(vaults::v1_list))
         .route("/vaults-v1/:id", get(vaults::v1_get).delete(vaults::v1_delete))
