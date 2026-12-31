@@ -6,6 +6,8 @@
  * query it lists recently viewed pages, so it doubles as a quick switcher.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useVaults } from "./vaults/store";
+import { vaultTab } from "./vaults/tabs";
 import { api, type Label, type RecentDocument, type SearchResults } from "./api";
 import { Icon } from "./Icon";
 import { Dialog } from "./ui";
@@ -51,6 +53,9 @@ export function SearchModal({
   onOpenPage: (id: string) => void;
   onClose: () => void;
 }) {
+  const store = useVaults();
+  const [privateOnly, setPrivateOnly] = useState(false);
+  const unlocked = store.state === "unlocked";
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResults>(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -77,7 +82,7 @@ export function SearchModal({
   // Debounced search; stale responses are dropped.
   useEffect(() => {
     const q = query.trim();
-    if (!q) {
+    if (!q || (privateOnly && !unlocked)) {
       setResults(EMPTY);
       setSelected(0);
       return;
@@ -86,7 +91,11 @@ export function SearchModal({
     let stale = false;
     const t = setTimeout(async () => {
       try {
-        const r = await api.search(workspaceId, q);
+        const r = privateOnly ? {
+          ...EMPTY, pages: (await store.search(q)).map((h) => ({
+            id: vaultTab(h.vaultId, h.pageId), title: h.path + " / " + (h.title || "Untitled"), icon: "🔒", parent_id: null,
+          })),
+        } : await api.search(workspaceId, q);
         if (!stale) {
           setResults(r);
           setSelected(0);
@@ -101,7 +110,7 @@ export function SearchModal({
       stale = true;
       clearTimeout(t);
     };
-  }, [query, workspaceId]);
+  }, [query, workspaceId, privateOnly, unlocked, store]);
 
   const showRecents = !query.trim();
   const items: Item[] = useMemo(() => {
@@ -171,6 +180,9 @@ export function SearchModal({
       {/* Keys are handled for the whole palette, so the arrows keep working
           after Tab moves focus from the input onto a result. */}
       <div className="search-keys" onKeyDown={onKeyDown}>
+      {unlocked && <label style={{padding: "12px 16px 0"}}><input type="checkbox" checked={privateOnly}
+        onChange={(e) => { setResults(EMPTY); setQuery(""); setPrivateOnly(e.target.checked); inputRef.current?.focus(); }} />
+        Search only unlocked vaults on this device</label>}
       <div className="search-input-row">
         <Icon name="search" size={16} />
         <input
@@ -184,7 +196,7 @@ export function SearchModal({
       </div>
       <div className="search-results" ref={listRef} role="listbox">
         {!q ? (
-          recents.length > 0 ? (
+          privateOnly ? <div className="search-hint">Search vaults locally</div> : recents.length > 0 ? (
             <div className="search-section">
               <div className="menu-label">Recent</div>
               {recents.map((r) =>

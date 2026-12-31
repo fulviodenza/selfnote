@@ -521,6 +521,7 @@ export const api = {
     id: string,
     patch: Partial<{
       title: string;
+      icon: string;
       parent_id: string | null;
       archived: boolean;
       trashed: boolean;

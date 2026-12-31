@@ -1,0 +1,68 @@
+.vault-home {
+  border: 0;
+  min-width: 0;
+  max-width: 750px;
+  padding-block: 48px;
+  color: var(--ink);
+}
+.vault-home,
+.vault-home section,
+.vault-home form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: stretch;
+}
+.vault-home h1 {
+  font: 500 38px/1.12 var(--font-serif);
+  overflow-wrap: anywhere;
+}
+.vault-home section {
+  border-top: 1px solid var(--hairline);
+  padding-block: 18px;
+}
+.vault-home h2 {
+  font-size: 17px;
+}
+.vault-home p,
+.vault-home label,
+.vault-line {
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.vault-home select,
+.vault-home code {
+  background: var(--sunken);
+  color: var(--ink);
+  border: 0;
+  border-radius: 6px;
+  padding: 6px;
+}
+.vault-home code {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  user-select: all;
+}
+.vault-home [role="alert"] {
+  color: var(--danger);
+}
+.vault-home summary {
+  cursor: pointer;
+}
+.vault-home details > * {
+  margin-block: 6px;
+}
+.vault-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.vault-line span {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.vault-root {
+  font-weight: 550;
+}
