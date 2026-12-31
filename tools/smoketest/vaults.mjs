@@ -370,7 +370,7 @@ await until("the cached page", () => read(doc5).includes(secrets.text));
 doc5.destroy();
 await until("the sealed cache", () => memory.has(`${vaultId}/${page}`));
 // The same cache with no network at all still opens the page.
-const offline = new VaultDocConnection({
+const offlineOptions = {
   serverUrl: "ws://127.0.0.1:1",
   vaultId,
   docId: page,
@@ -386,10 +386,20 @@ const offline = new VaultDocConnection({
     throw new Error("offline");
   },
   cache,
-});
+};
+const offline = new VaultDocConnection(offlineOptions);
 await offline.whenLoaded;
 assert(read(offline).includes(secrets.text), "a cached page opens offline");
+offline.doc.getText("draft").insert(0, "pending");
 offline.destroy();
+// A rapid mount/unmount must not overwrite edits before the cache read finishes.
+const transient = new VaultDocConnection(offlineOptions);
+transient.destroy();
+await transient.whenLoaded;
+const reopened = new VaultDocConnection(offlineOptions);
+await reopened.whenLoaded;
+assert.equal(reopened.doc.getText("draft").toString(), "pending", "offline draft survives rapid close");
+reopened.destroy();
 cached.lock();
 
 /* ------------------------------------------------------------------ trash --- */
