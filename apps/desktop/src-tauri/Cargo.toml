@@ -2,6 +2,7 @@
 name = "selfnote-desktop"
 version = "0.1.0"
 edition = "2021"
+license = "Apache-2.0 OR MIT"
 description = "Selfnote desktop app (Tauri shell over the shared web client)"
 
 # Detached from the root Cargo workspace so Tauri's heavy dependency tree does not

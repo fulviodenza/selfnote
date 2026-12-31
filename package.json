@@ -1,7 +1,7 @@
 {
   "name": "selfnote",
   "private": true,
-  "license": "AGPL-3.0-or-later",
+  "license": "(Apache-2.0 OR MIT)",
   "packageManager": "pnpm@11.25.0",
   "scripts": {
     "dev": "turbo run dev",

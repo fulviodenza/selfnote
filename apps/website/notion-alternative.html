@@ -14,7 +14,7 @@
   <meta property="og:image" content="https://selfnote.fulvio.dev/assets/og.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is Selfnote free?","acceptedAnswer":{"@type":"Answer","text":"Yes. The server and every client are free and open source. You pay for the machine you run it on, and for an AI provider only if you pick a paid one."}},{"@type":"Question","name":"Is Selfnote open source?","acceptedAnswer":{"@type":"Answer","text":"Yes, under the AGPL-3.0. The whole monorepo, server and clients, is on GitHub."}},{"@type":"Question","name":"Does it work offline?","acceptedAnswer":{"@type":"Answer","text":"Yes, on every client. Notes are cached on the device, you keep writing without a connection, and edits merge when you are back, including edits other people made in the meantime."}},{"@type":"Question","name":"Can several people edit at once?","acceptedAnswer":{"@type":"Answer","text":"Yes. Pages are CRDTs, so collaboration is real time with visible cursors, and it survives one of the editors going offline."}},{"@type":"Question","name":"Does it have AI?","acceptedAnswer":{"@type":"Answer","text":"Optional. The server operator enables one provider: a Claude command line tool running on the server itself, the Anthropic API, or Ollama. With the local options your notes never leave your machine."}},{"@type":"Question","name":"Can I import from Notion or Obsidian?","acceptedAnswer":{"@type":"Answer","text":"Obsidian vaults import directly, folders, images and wiki-links included. Notion exports as Markdown and imports the same way, with the caveats described on this page: id suffixes in titles, pages with children arriving twice, links and callouts arriving as text, and databases left out."}},{"@type":"Question","name":"How does it compare with AppFlowy, AFFiNE, Docmost or Outline?","acceptedAnswer":{"@type":"Answer","text":"They are all good self-hosted options with different shapes. The short version: AppFlowy and AFFiNE are closest to Notion's databases and whiteboards, Docmost and Outline are team wikis, and Selfnote is pages plus real-time offline collaboration, tasks and a provider-agnostic AI with a review step. The long version is the best self-hosted Notion alternatives in 2026."}},{"@type":"Question","name":"What does it run on?","acceptedAnswer":{"@type":"Answer","text":"Anything that runs Postgres and two small Rust binaries: a Kubernetes cluster through the Helm chart, a VPS, a home server, or a laptop for trying it out."}}]}
+  {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is Selfnote free?","acceptedAnswer":{"@type":"Answer","text":"Yes. The server and every client are free and open source. You pay for the machine you run it on, and for an AI provider only if you pick a paid one."}},{"@type":"Question","name":"Is Selfnote open source?","acceptedAnswer":{"@type":"Answer","text":"Yes, under Apache 2.0 or MIT. The whole monorepo, server and clients, is on GitHub."}},{"@type":"Question","name":"Does it work offline?","acceptedAnswer":{"@type":"Answer","text":"Yes, on every client. Notes are cached on the device, you keep writing without a connection, and edits merge when you are back, including edits other people made in the meantime."}},{"@type":"Question","name":"Can several people edit at once?","acceptedAnswer":{"@type":"Answer","text":"Yes. Pages are CRDTs, so collaboration is real time with visible cursors, and it survives one of the editors going offline."}},{"@type":"Question","name":"Does it have AI?","acceptedAnswer":{"@type":"Answer","text":"Optional. The server operator enables one provider: a Claude command line tool running on the server itself, the Anthropic API, or Ollama. With the local options your notes never leave your machine."}},{"@type":"Question","name":"Can I import from Notion or Obsidian?","acceptedAnswer":{"@type":"Answer","text":"Obsidian vaults import directly, folders, images and wiki-links included. Notion exports as Markdown and imports the same way, with the caveats described on this page: id suffixes in titles, pages with children arriving twice, links and callouts arriving as text, and databases left out."}},{"@type":"Question","name":"How does it compare with AppFlowy, AFFiNE, Docmost or Outline?","acceptedAnswer":{"@type":"Answer","text":"They are all good self-hosted options with different shapes. The short version: AppFlowy and AFFiNE are closest to Notion's databases and whiteboards, Docmost and Outline are team wikis, and Selfnote is pages plus real-time offline collaboration, tasks and a provider-agnostic AI with a review step. The long version is the best self-hosted Notion alternatives in 2026."}},{"@type":"Question","name":"What does it run on?","acceptedAnswer":{"@type":"Answer","text":"Anything that runs Postgres and two small Rust binaries: a Kubernetes cluster through the Helm chart, a VPS, a home server, or a laptop for trying it out."}}]}
   </script>
   <link rel="icon" type="image/png" href="/assets/favicon.png" />
   <link rel="preload" href="/assets/fonts/newsreader-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
@@ -46,11 +46,11 @@
   <div class="wrap single">
     <article class="prose" id="main">
       <h1>A self-hosted, open source Notion alternative</h1>
-      <p class="subtitle">Pages, a block editor, real-time collaboration that works offline, tasks, links and AI on your own terms, on a server you run. Free, AGPL, with web, desktop and mobile apps.</p>
+      <p class="subtitle">Pages, a block editor, real-time collaboration that works offline, tasks, links and AI on your own terms, on a server you run. Free and open source, with web, desktop and mobile apps.</p>
       <p>Selfnote is a workspace in the shape people know from Notion: nested pages, a
       block editor with headings, todos, tables, code and callouts, real-time
       collaboration, tasks, and an AI assistant. The difference is where it runs. The
-      server is yours, the apps are free, and the code is open source under the AGPL. There
+      server is yours, the apps are free, and the code is open source under Apache 2.0 or MIT. There
       is no Selfnote cloud and no account with anyone but your own server.</p>
 
       <h2>What you get</h2>
@@ -86,7 +86,7 @@
         <tr><th></th><th>Notion</th><th>Selfnote</th></tr>
         <tr><td>Where your notes live</td><td>Notion's cloud</td><td>A server you run, or one a friend runs for you</td></tr>
         <tr><td>Price</td><td>Free tier, then per seat per month</td><td>Free. The only cost is the machine it runs on</td></tr>
-        <tr><td>Source</td><td>Closed</td><td>Open, AGPL-3.0, <a href="https://github.com/fulviodenza/selfnote">on GitHub</a></td></tr>
+        <tr><td>Source</td><td>Closed</td><td>Open, Apache 2.0 or MIT, <a href="https://github.com/fulviodenza/selfnote">on GitHub</a></td></tr>
         <tr><td>Offline</td><td>Built around being online</td><td>Offline-first on every client, with real merges</td></tr>
         <tr><td>Real-time collaboration</td><td>Yes</td><td>Yes, CRDT based, with cursors</td></tr>
         <tr><td>AI</td><td>Notion's model, included only on Business and Enterprise plans</td><td>Your choice of provider, including fully local; off until you enable it</td></tr>
@@ -133,7 +133,7 @@
       <p>Yes. The server and every client are free and open source. You pay for the
       machine you run it on, and for an AI provider only if you pick a paid one.</p>
       <h3>Is Selfnote open source?</h3>
-      <p>Yes, under the AGPL-3.0. The whole monorepo, server and clients, is
+      <p>Yes, under Apache 2.0 or MIT. The whole monorepo, server and clients, is
       <a href="https://github.com/fulviodenza/selfnote">on GitHub</a>.</p>
       <h3>Does it work offline?</h3>
       <p>Yes, on every client. Notes are cached on the device, you keep writing without a
@@ -174,7 +174,7 @@
   <div class="wrap foot-grid">
     <div class="foot-brand">
       <a class="brand" href="/"><img src="/assets/logo.png" alt="" width="32" height="32" loading="lazy" />Selfnote</a>
-      <p>Notes on your own server. Free and open source under the AGPL.</p>
+      <p>Notes on your own server. Free and open source under Apache 2.0 or MIT.</p>
     </div>
     <nav class="foot-col" aria-label="Product">
       <p class="foot-title">Product</p>

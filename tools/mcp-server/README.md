@@ -131,4 +131,4 @@ See [`docs/mcp.md`](../../docs/mcp.md) for the end-to-end guide, including the
 
 ## License
 
-AGPL-3.0-or-later. See [`LICENSE`](./LICENSE).
+You may choose either Apache 2.0 or MIT. See [`LICENSE`](./LICENSE).

@@ -197,4 +197,4 @@ pnpm smoketest             # 2 clients — live propagation + offline-merge conv
 
 ## License
 
-See [`LICENSE`](LICENSE).
+You may choose either Apache 2.0 or MIT. See [`LICENSE`](LICENSE).
