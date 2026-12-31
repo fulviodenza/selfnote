@@ -150,3 +150,17 @@ Inherits the web build via Tauri 2 (bundles `apps/web`) — no separate implemen
 | Create link then see it in list | ✅ | ✅ |
 | Owner/editor gating (hidden for viewers) | ✅ | ✅ |
 | Uses same endpoints/types | ✅ | ✅ |
+
+## Revoking access
+
+Owners, admins and editors can revoke one link with `DELETE /shares/:id` or
+all links for a page with `DELETE /documents/:id/shares`. Both return 204.
+Removal also deletes the affected view history. Workspace access is unchanged.
+Clients may keep content they have already downloaded.
+
+Run sync with `SYNC_REQUIRE_AUTH=1` and the API's Postgres database. Authenticated
+sync checks link validity on join and every five seconds for active guest sessions.
+Without the database it denies guest joins. Unauthenticated development servers
+allow anyone with a document ID to connect and must never be exposed publicly.
+
+Run `node tools/smoketest/revoke-shares.mjs` against a disposable deployment.

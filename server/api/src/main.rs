@@ -161,8 +161,8 @@ async fn main() -> anyhow::Result<()> {
         )
         .route("/calendar/:workspace_id/:token", get(tasks::ics_feed))
         .route("/documents/:id/room-token", post(rooms::issue))
-        .route("/documents/:id/shares", get(shares::list).post(shares::create))
-        .route("/shares/:id", get(shares::resolve))
+        .route("/documents/:id/shares", get(shares::list).post(shares::create).delete(shares::revoke_all))
+        .route("/shares/:id", get(shares::resolve).delete(shares::revoke))
         .route("/shares/:id/analytics", get(shares::analytics))
         .route(
             "/files",
