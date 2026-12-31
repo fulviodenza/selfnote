@@ -4,10 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Enabling AI Assist | Selfnote</title>
-  <meta name="description" content="Turn on the Assist panel by giving your API server a provider: Claude CLI, the Anthropic API, or Ollama." />
+  <meta name="description" content="Turn on the Assist panel by giving your API server a provider: Claude CLI, the Anthropic API, OpenAI, or Ollama." />
   <link rel="canonical" href="https://selfnote.fulvio.dev/docs/ai.html" />
   <meta property="og:title" content="Enabling AI Assist" />
-  <meta property="og:description" content="Turn on the Assist panel by giving your API server a provider: Claude CLI, the Anthropic API, or Ollama." />
+  <meta property="og:description" content="Turn on the Assist panel by giving your API server a provider: Claude CLI, the Anthropic API, OpenAI, or Ollama." />
   <meta property="og:site_name" content="Selfnote" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://selfnote.fulvio.dev/docs/ai.html" />
@@ -70,11 +70,13 @@
         billing.</td></tr>
         <tr><td><strong>Anthropic API</strong></td><td><code>ANTHROPIC_API_KEY</code></td>
         <td>Pay-per-use against <code>api.anthropic.com</code>.</td></tr>
+        <tr><td><strong>OpenAI</strong></td><td><code>OPENAI_API_KEY</code></td>
+        <td>Defaults to <code>gpt-4.1-mini</code>. API usage is billed separately from ChatGPT.</td></tr>
         <tr><td><strong>Ollama</strong></td><td>a reachable <code>OLLAMA_HOST</code></td>
         <td>Local open-weights models; fully self-hosted.</td></tr>
       </table>
       <p>Detection order is <code>CLAUDE_CODE_OAUTH_TOKEN</code> →
-      <code>ANTHROPIC_API_KEY</code> → <code>OLLAMA_HOST</code>. Set exactly one.</p>
+      <code>ANTHROPIC_API_KEY</code> → <code>OPENAI_API_KEY</code> → <code>OLLAMA_HOST</code>. Set exactly one.</p>
 
       <h2>Claude CLI, step by step</h2>
       <ol class="steps">
@@ -96,8 +98,8 @@ kubectl rollout restart deployment/selfnote-api -n selfnote</code></pre></li>
 <pre><code># values.yaml
 ai:
   enabled: true
-  provider: claude-cli        # claude-cli | anthropic | ollama
-  existingSecret: selfnote-ai # keys: CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY</code></pre>
+  provider: claude-cli        # claude-cli | anthropic | openai | ollama
+  existingSecret: selfnote-ai # keys: CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY or OPENAI_API_KEY</code></pre>
       <p>Ollama needs no secret, just a reachable host:</p>
 <pre><code>ai:
   enabled: true

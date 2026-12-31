@@ -6,7 +6,7 @@
 
 A **self-hosted, Notion-like workspace** — real-time multiplayer editing, offline-first,
 with **web, desktop, and mobile** clients that all talk to your own server. Optional
-**AI Assist** runs against a model you control (local Claude CLI, the Anthropic API, or
+**AI Assist** runs against a model you control (local Claude CLI, the Anthropic API, OpenAI, or
 Ollama). Your notes, your instance, your keys.
 
 Built on a CRDT core (Yjs / [yrs](https://github.com/y-crdt/y-crdt)) so edits merge
@@ -167,6 +167,7 @@ origin serves the whole app).
 |---|---|
 | Local **Claude CLI** (uses your subscription; data stays on the box) | `claude` on `PATH` (or `SELFNOTE_AI_CMD`) + `CLAUDE_CODE_OAUTH_TOKEN` |
 | **Anthropic API** | `ANTHROPIC_API_KEY` (+ optional `SELFNOTE_AI_MODEL`) |
+| **OpenAI** (separate API billing from ChatGPT) | `OPENAI_API_KEY` (+ optional `SELFNOTE_AI_MODEL`) |
 | **Ollama** | `OLLAMA_HOST` |
 
 On Kubernetes the chart has an `ai:` block that wires this for you (pick a provider,

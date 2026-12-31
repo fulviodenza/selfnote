@@ -44,7 +44,7 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
        given and no existingSecret referenced). */ -}}
 {{- define "selfnote.aiManagesSecret" -}}
 {{- if and .Values.ai.enabled (not .Values.ai.existingSecret) -}}
-{{- if or (eq .Values.ai.provider "claude-cli") (eq .Values.ai.provider "anthropic") -}}
+{{- if or (eq .Values.ai.provider "claude-cli") (eq .Values.ai.provider "anthropic") (eq .Values.ai.provider "openai") -}}
 true
 {{- end -}}
 {{- end -}}

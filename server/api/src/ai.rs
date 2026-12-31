@@ -6,10 +6,14 @@
 //!   1. a local `claude` (or `$SELFNOTE_AI_CMD`) binary on PATH — data stays on
 //!      the server;
 //!   2. `$ANTHROPIC_API_KEY` — the Claude API;
-//!   3. `$OLLAMA_HOST` — a local open-weights model.
+//!   3. `$OPENAI_API_KEY` — the OpenAI Responses API;
+//!   4. `$OLLAMA_HOST` — a local open-weights model.
 //!
 //! Configure the model with `$SELFNOTE_AI_MODEL`. Chat (`/ai/chat`, `/ai/chat/stream`)
 //! reuses the same providers, streaming replies token-by-token over SSE.
+
+mod openai;
+use openai::openai_chat;
 
 use std::convert::Infallible;
 use std::path::Path;
@@ -37,6 +41,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 enum Provider {
     ClaudeCli { cmd: String, model: String },
     AnthropicApi { model: String },
+    OpenAi { model: String },
     Ollama { host: String, model: String },
     None,
 }
@@ -66,6 +71,11 @@ fn detect() -> Provider {
     if std::env::var("ANTHROPIC_API_KEY").is_ok() {
         return Provider::AnthropicApi {
             model: model.unwrap_or_else(|| "claude-sonnet-4-5".to_string()),
+        };
+    }
+    if std::env::var("OPENAI_API_KEY").is_ok_and(|key| !key.trim().is_empty()) {
+        return Provider::OpenAi {
+            model: model.unwrap_or_else(|| "gpt-4.1-mini".to_string()),
         };
     }
     if let Ok(host) = std::env::var("OLLAMA_HOST") {
@@ -101,6 +111,7 @@ pub async fn status(State(_state): State<AppState>, _user: AuthUser) -> Json<AiS
     let (available, provider_name, model) = match provider() {
         Provider::ClaudeCli { model, .. } => (true, Some("claude-cli"), Some(model.clone())),
         Provider::AnthropicApi { model } => (true, Some("anthropic-api"), Some(model.clone())),
+        Provider::OpenAi { model } => (true, Some("openai"), Some(model.clone())),
         Provider::Ollama { model, .. } => (true, Some("ollama"), Some(model.clone())),
         Provider::None => (false, None, None),
     };
@@ -197,6 +208,7 @@ pub(crate) async fn run_text(prompt: &str) -> ApiResult<String> {
     let text = match provider() {
         Provider::ClaudeCli { cmd, .. } => run_cli(cmd, prompt).await?,
         Provider::AnthropicApi { model } => run_anthropic(model, prompt).await?,
+        Provider::OpenAi { model } => openai_chat(model, "", &action_messages(prompt), None).await?,
         Provider::Ollama { host, model } => run_ollama(host, model, prompt).await?,
         Provider::None => {
             return Err(AppError::Conflict("no AI provider configured".to_string()))
@@ -426,6 +438,7 @@ pub async fn chat(
     let text = match provider() {
         Provider::ClaudeCli { cmd, .. } => run_cli(cmd, &flatten_chat(&system, &req.messages)).await?,
         Provider::AnthropicApi { model } => anthropic_chat(model, &system, &req.messages, None).await?,
+        Provider::OpenAi { model } => openai_chat(model, &system, &req.messages, None).await?,
         Provider::Ollama { host, model } => {
             ollama_chat(host, model, &system, &req.messages, None).await?
         }
@@ -504,6 +517,9 @@ async fn run_provider_stream(
         }
         Provider::AnthropicApi { model } => {
             anthropic_chat(model, system, messages, Some(tx)).await.map(|_| ())
+        }
+        Provider::OpenAi { model } => {
+            openai_chat(model, system, messages, Some(tx)).await.map(|_| ())
         }
         Provider::Ollama { host, model } => {
             ollama_chat(host, model, system, messages, Some(tx)).await.map(|_| ())
@@ -868,6 +884,7 @@ pub async fn action(
     let text = match provider() {
         Provider::ClaudeCli { cmd, .. } => run_cli(cmd, &flatten_chat(&system, &messages)).await?,
         Provider::AnthropicApi { model } => anthropic_chat(model, &system, &messages, None).await?,
+        Provider::OpenAi { model } => openai_chat(model, &system, &messages, None).await?,
         Provider::Ollama { host, model } => {
             ollama_chat(host, model, &system, &messages, None).await?
         }

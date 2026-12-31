@@ -14,9 +14,10 @@ The examples below assume the `selfnote` namespace — adjust as needed.
 |---|---|---|
 | **Claude subscription (local CLI)** | a token from `claude setup-token` | The `selfnote-api` image bundles the Claude Code CLI. Runs on your server — **document text never leaves your box**. Uses your Claude Pro/Max plan, no per-request billing. |
 | **Anthropic API** | `ANTHROPIC_API_KEY` | Pay-per-use. Calls `api.anthropic.com`. |
+| **OpenAI** | `OPENAI_API_KEY` | Responses API. Billed separately from ChatGPT. |
 | **Ollama** | a reachable `OLLAMA_HOST` | Local open-weights models; fully self-hosted. |
 
-Detection order: `CLAUDE_CODE_OAUTH_TOKEN` → `ANTHROPIC_API_KEY` → `OLLAMA_HOST`.
+Detection order: `CLAUDE_CODE_OAUTH_TOKEN` → `ANTHROPIC_API_KEY` → `OPENAI_API_KEY` → `OLLAMA_HOST`.
 Set exactly one.
 
 ---
@@ -60,7 +61,15 @@ kubectl rollout restart deployment/selfnote-api -n selfnote
 
 Optional: `SELFNOTE_AI_MODEL` (default `claude-sonnet-4-5`).
 
-## Option 3 — Ollama
+## Option 3 — OpenAI
+
+Set `OPENAI_API_KEY` on the API server and restart it. For Helm, set `ai.enabled` to
+`true`, `ai.provider` to `openai` and `ai.existingSecret` to a Secret with that key.
+The default model is `gpt-4.1-mini`. Override it with `SELFNOTE_AI_MODEL` or `ai.model`.
+ChatGPT subscriptions do not include API usage. Assist sends the prompt and any
+included note context to OpenAI with `store: false`. Keep the key off clients.
+
+## Option 4 — Ollama
 
 Run Ollama somewhere the cluster can reach, then:
 
@@ -100,8 +109,8 @@ kubectl create secret generic selfnote-ai -n selfnote \
 # values.yaml
 ai:
   enabled: true
-  provider: claude-cli        # claude-cli | anthropic | ollama
-  existingSecret: selfnote-ai # keys: CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY
+  provider: claude-cli        # claude-cli | anthropic | openai | ollama
+  existingSecret: selfnote-ai # keys: CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY or OPENAI_API_KEY
 ```
 
 **Simple — let the chart manage the secret** (fine for dev; the token lands in
