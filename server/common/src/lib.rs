@@ -40,6 +40,18 @@ pub struct RoomClaims {
     pub exp: usize,
 }
 
+/// Admits one user to every document room of one vault. Vault documents are
+/// sealed on the client, so the sync server only relays and stores them.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VaultRoomClaims {
+    /// Vault id the token is scoped to.
+    pub vault: String,
+    /// User id (subject).
+    pub sub: String,
+    pub mode: RoomMode,
+    pub exp: usize,
+}
+
 pub fn sign<T: Serialize>(claims: &T, secret: &[u8]) -> Result<String> {
     encode(
         &Header::new(Algorithm::HS256),

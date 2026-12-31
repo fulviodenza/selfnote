@@ -7,8 +7,7 @@
  * bordered buttons. As a screen it reads as a list of places, and Back from
  * any of them returns here.
  */
-import { useMemo, useState } from "react";
-import { VaultScreen } from "./VaultScreen";
+import { useMemo } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { layout, spacing } from "../theme";
 import type { Palette } from "../theme";
@@ -28,16 +27,13 @@ export function MoreScreen({
   onSettings: () => void;
   onLogout: () => void;
 }) {
-  const [vaults, setVaults] = useState(false);
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.flex}>
       <ScreenHeader title="More" />
-      {vaults && <VaultScreen onClose={() => setVaults(false)} />}
       <ScrollView style={styles.page} contentContainerStyle={styles.content}>
         <ListSection title="Library">
-          <ListRow icon="lock" label="Vaults" chevron onPress={() => setVaults(true)} />
           <ListRow icon="paperclip" label="Assets" chevron onPress={() => onSystem("assets")} />
           <ListRow icon="archive" label="Archive" chevron onPress={() => onSystem("archive")} />
           <ListRow icon="trash-2" label="Trash" chevron onPress={() => onSystem("trash")} />

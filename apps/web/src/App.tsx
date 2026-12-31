@@ -1,4 +1,3 @@
-import { VaultDialog } from "./VaultDialog";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   activeUsedLabels,
@@ -241,7 +240,6 @@ function AppRoot() {
   >("editor");
   const [error, setError] = useState<string | null>(null);
   // The Settings dialog and the section it opens on.
-  const [vaultOpen, setVaultOpen] = useState(false);
   const [settings, setSettings] = useState<SettingsSection | null>(null);
   // Labels are shown unless switched off (the sidebar's Labels toggle). In v2
   // colour belongs to the user's things, labels among them, so they are on by
@@ -663,14 +661,12 @@ function AppRoot() {
         onMove={(id, patch) => void movePage(id, patch)}
         onOpenSearch={() => setShowSearch(true)}
         syncStatus={view === "editor" && activeDoc ? syncStatus : null}
-        onOpenVaults={() => { setDrawerOpen(false); setVaultOpen(true); }}
         onOpenSettings={() => {
           // The dialog opens over the page, so the drawer gets out of the way.
           setDrawerOpen(false);
           setSettings("account");
         }}
       />
-      {vaultOpen && <VaultDialog onClose={() => setVaultOpen(false)} />}
       {settings && (
         <SettingsDialog
           initial={settings}
@@ -1353,7 +1349,6 @@ function Sidebar({
   onTrash,
   onMove,
   onOpenSearch,
-  onOpenVaults,
   onOpenSettings,
   syncStatus,
 }: {
@@ -1375,7 +1370,6 @@ function Sidebar({
   /** Reparent and/or reorder a page (sidebar drag and drop). */
   onMove: (id: string, patch: { parent_id: string | null; position: number }) => void;
   onOpenSearch: () => void;
-  onOpenVaults: () => void;
   onOpenSettings: () => void;
   /** Layout state from AppRoot: "", "hidden", "drawer" or "drawer open". */
   className: string;
@@ -1734,9 +1728,6 @@ function Sidebar({
           </button>
           {navRow("tasks", "Tasks", "check-square")}
           {navRow("graph", "Graph", "graph")}
-          <button className="nav-row" onClick={onOpenVaults}>
-            <Icon name="lock" size={16} /><span className="nav-row-text">Vaults</span>
-          </button>
         </nav>
 
         <section className="sidebar-section" aria-label="Pages">

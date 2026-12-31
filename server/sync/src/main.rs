@@ -11,6 +11,7 @@
 mod protocol;
 mod room;
 mod store;
+mod vault;
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -37,10 +38,13 @@ struct Config {
     require_auth: bool,
     room_secret: Vec<u8>,
     store: Arc<dyn Store>,
+    /// Vault rooms keep sealed updates in Postgres, so they need the pool.
+    pool: Option<sqlx::PgPool>,
 }
 
 struct AppServer {
     rooms: Rooms,
+    vault_rooms: vault::VaultRooms,
     cfg: Config,
 }
 
@@ -55,15 +59,15 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
 
-    let store: Arc<dyn Store> = match std::env::var("DATABASE_URL") {
+    let (store, pool): (Arc<dyn Store>, Option<sqlx::PgPool>) = match std::env::var("DATABASE_URL") {
         Ok(url) => {
             let pool = PgPoolOptions::new().max_connections(5).connect(&url).await?;
             tracing::info!("persistence enabled (Postgres)");
-            Arc::new(PgStore::new(pool))
+            (Arc::new(PgStore::new(pool.clone())), Some(pool))
         }
         Err(_) => {
             tracing::info!("persistence disabled (memory-only)");
-            Arc::new(MemoryStore)
+            (Arc::new(MemoryStore), None)
         }
     };
 
@@ -77,16 +81,19 @@ async fn main() -> anyhow::Result<()> {
 
     let server = Arc::new(AppServer {
         rooms: Rooms::new(),
+        vault_rooms: vault::VaultRooms::default(),
         cfg: Config {
             require_auth,
             room_secret,
             store,
+            pool,
         },
     });
 
     let app = Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .route("/ws/:doc", get(ws_handler))
+        .route("/ws/vault/:vault/:doc", get(vault::ws_handler))
         .with_state(server);
 
     let addr: SocketAddr = std::env::var("SYNC_ADDR")
