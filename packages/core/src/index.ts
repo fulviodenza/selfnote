@@ -71,9 +71,15 @@ export interface CreateDocOptions {
   persistence?: PersistenceFactory | null;
 }
 
+/** What the editor and the presence chips need from a sync provider. */
+export interface CollabProvider {
+  awareness: WebsocketProvider["awareness"];
+}
+
 export interface DocConnection {
   readonly doc: Y.Doc;
-  readonly provider: WebsocketProvider;
+  /** The y-websocket provider for a page; a sealed one for a vault page. */
+  readonly provider: CollabProvider;
   readonly persistence: DocPersistence | null;
   readonly fragment: Y.XmlFragment;
   status(): ConnectionStatus;
@@ -396,4 +402,7 @@ export function tintForColor(color: string | null | undefined): TintName | null 
   return (color && TINT_SOLIDS[color.trim().toLowerCase()]) || null;
 }
 
-export * from "./vault";
+export * from "./keyring";
+export * from "./vaultSync";
+export * from "./vaultV1";
+export * from "./vaults";

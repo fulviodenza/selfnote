@@ -15,7 +15,7 @@ cleanly across devices and offline sessions, and a block editor
 
 ## Features
 
-- **[Encrypted vaults](docs/vaults.md)** (experimental) — private text notes with device sync and optional sharing by account.
+- **[Vaults](docs/vaults.md)**: end-to-end encrypted page trees with the full editor, live sync across devices, and sharing with other accounts by role.
 - **Real-time collaboration** — multiple cursors, live presence, conflict-free merges.
 - **Offline-first** — keep editing with no connection; changes reconcile on reconnect.
 - **One design, three clients** — a shared "Ink & Paper" design system with light/dark

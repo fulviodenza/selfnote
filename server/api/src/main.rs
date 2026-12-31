@@ -78,9 +78,25 @@ async fn main() -> anyhow::Result<()> {
         .route("/auth/refresh", post(auth::refresh))
         .route("/auth/tokens", get(auth::list_tokens).post(auth::create_token))
         .route("/auth/tokens/:id", delete(auth::delete_token))
+        .route(
+            "/keys",
+            get(vaults::get_keys).put(vaults::put_keys).delete(vaults::reset_keys),
+        )
+        .route("/keys/lookup", get(vaults::lookup_key))
         .route("/vaults", get(vaults::list).post(vaults::create))
-        .route("/vaults/:id", get(vaults::get).put(vaults::save))
+        .route(
+            "/vaults/:id",
+            get(vaults::get).patch(vaults::update).delete(vaults::delete),
+        )
         .route("/vaults/:id/members", post(vaults::invite))
+        .route("/vaults/:id/members/me", delete(vaults::leave))
+        .route("/vaults/:id/members/:user", axum::routing::patch(vaults::set_role))
+        .route("/vaults/:id/rotate", post(vaults::rotate))
+        .route("/vaults/:id/content", get(vaults::content))
+        .route("/vaults/:id/docs/:doc", delete(vaults::delete_doc))
+        .route("/vaults/:id/room-token", post(vaults::room_token))
+        .route("/vaults-v1", get(vaults::v1_list))
+        .route("/vaults-v1/:id", get(vaults::v1_get).delete(vaults::v1_delete))
         .route("/workspaces", get(workspaces::list).post(workspaces::create))
         .route("/workspaces/:id/members", post(workspaces::add_member))
         // Structured highlights from external clients (the eReader, a Kobo
