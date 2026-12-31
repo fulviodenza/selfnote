@@ -114,6 +114,9 @@ spec:
             {{- else if eq $ai.provider "anthropic" }}
             - name: ANTHROPIC_API_KEY
               valueFrom: { secretKeyRef: { name: {{ $aiSecret }}, key: ANTHROPIC_API_KEY } }
+            {{- else if eq $ai.provider "openai" }}
+            - name: OPENAI_API_KEY
+              valueFrom: { secretKeyRef: { name: {{ $aiSecret }}, key: OPENAI_API_KEY } }
             {{- else if eq $ai.provider "ollama" }}
             - name: OLLAMA_HOST
               value: {{ required "ai.ollamaHost is required for provider ollama" $ai.ollamaHost | quote }}
