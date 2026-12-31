@@ -1,0 +1,31 @@
+.vault {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow: auto;
+  padding: 18px 22px 24px;
+  margin: 0;
+  border: 0;
+  color: var(--ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.vault > * { flex-shrink: 0; }
+.vault-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vault-row strong { margin-right: auto; font-size: 18px; }
+.vault-row span, .vault p { color: var(--ink-soft); line-height: 1.5; }
+.vault [role="alert"] { color: var(--danger); }
+.vault textarea {
+  background: var(--sunken);
+  color: var(--ink-body);
+  border: 1px solid var(--hairline);
+  padding: 14px;
+  border-radius: 10px;
+  font: inherit;
+  line-height: 1.6;
+  min-height: 200px;
+  resize: vertical;
+}
+.vault summary { cursor: pointer; font-weight: 600; }
+.vault details > * { margin-block: 6px; }
