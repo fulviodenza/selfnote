@@ -1,3 +1,4 @@
+import { VaultTree } from "./src/screens/VaultTree";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -1312,12 +1313,15 @@ function DocListScreen({
         q ? (
           <EmptyState line="No pages match." />
         ) : (
+          <ScrollView contentContainerStyle={styles.listPad}>
           <EmptyState
             line="Nothing here yet."
             actionLabel="Create your first page"
             onAction={() => createDoc(null)}
             loading={creating}
           />
+          <VaultTree user={USER} />
+          </ScrollView>
         )
       ) : (
         <FlatList
@@ -1386,7 +1390,7 @@ function DocListScreen({
                   </View>
                 ) : null}
               </View>
-            ) : null
+            ) : !q ? <VaultTree user={USER} /> : null
           }
           renderItem={({ item }) => (
             <PageRow
